@@ -438,7 +438,9 @@ obj-y += nvram_arm
 endif
 endif
 
-ifeq ($(RTCONFIG_OPENSSL11),y)
+ifeq ($(RTCONFIG_OPENSSL35),y)
+OPENSSL := openssl-3.5
+else ifeq ($(RTCONFIG_OPENSSL11),y)
 OPENSSL := openssl-1.1
 else ifeq ($(RTCONFIG_OPENSSL10),y)
 OPENSSL := openssl-1.0
@@ -2635,6 +2637,55 @@ endif
 
 openssl-stage:
 	@$(MAKE) $(OPENSSL)-stage
+
+# --- OpenSSL 3.5 (from Asuswrt-Merlin main), bluecave-ng ---
+openssl-3.5/Makefile:
+	cd openssl-3.5 && \
+	./Configure $(HOSTCONFIG) --prefix=/usr --openssldir=/etc --cross-compile-prefix=' ' \
+		$(if $(filter y,$(RTCONFIG_SFP) $(RTCONFIG_4M_SFP) $(RTCONFIG_8M_SFP)),-Os,-O2) \
+		$(if $(RTCONFIG_DEBUG),-g) \
+		-ffunction-sections -fdata-sections -Wl,--gc-sections -Wa,--noexecstack \
+		shared $(filter-out no-ssl2 no-heartbeats no-unit-test,$(OPENSSL_CIPHERS)) \
+		no-async no-tests no-docs --api=1.1.1 \
+		no-aria no-sm2 no-sm3 no-sm4 \
+		--with-rand-seed=devrandom -DOPENSSL_PREFER_CHACHA_OVER_GCM
+	@$(MAKE) -C openssl-3.5 depend
+	@$(MAKE) -C openssl-3.5 clean
+	@touch $@
+
+openssl-3.5: openssl-3.5/Makefile
+	$(MAKE) $(PARALLEL_BUILD) -C openssl-3.5 && $(MAKE) $@-stage
+
+openssl-3.5-clean:
+	[ ! -f openssl-3.5/Makefile ] || $(MAKE) -C openssl-3.5 clean
+	@rm -f openssl-3.5/Makefile
+
+openssl-3.5-install:
+ifneq ($(wildcard openssl-3.5/Makefile),)
+	install -D openssl-3.5/libcrypto.so.3 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libcrypto.so.3
+	install -D openssl-3.5/libssl.so.3 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libssl.so.3
+	install -D openssl-3.5/apps/openssl $(INSTALLDIR)$(INSTALLSUBDIR)/usr/sbin/openssl
+	install -D openssl-3.5/providers/legacy.so $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/ossl-modules/legacy.so
+	$(if $(RTCONFIG_DEBUG),,$(STRIP) $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libcrypto.so.3)
+	$(if $(RTCONFIG_DEBUG),,$(STRIP) $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libssl.so.3)
+	$(if $(RTCONFIG_DEBUG),,$(STRIP) $(INSTALLDIR)$(INSTALLSUBDIR)/usr/sbin/openssl)
+	$(if $(RTCONFIG_DEBUG),,$(STRIP) $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/ossl-modules/legacy.so)
+	chmod 0500 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/sbin/openssl
+	cd $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib && rm -f libcrypto.so && ln -sf libcrypto.so.3 libcrypto.so
+	cd $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib && rm -f libssl.so && ln -sf libssl.so.3 libssl.so
+	$(MAKE) -C openssl10-compat install
+endif
+
+openssl-3.5-stage:
+	$(MAKE) -C openssl-3.5 install_sw DESTDIR=$(STAGEDIR)
+
+# OpenSSL 1.0.0 ABI shim -> 3.5, for vendor prebuilt blobs (Trend Micro BWDPI etc.)
+.PHONY: openssl10-compat openssl10-compat-clean
+openssl10-compat: openssl
+	@$(MAKE) -C $@
+
+openssl10-compat-clean:
+	@$(MAKE) -C openssl10-compat clean
 
 openssl-1.1/Makefile:
 	cd openssl-1.1 && \
