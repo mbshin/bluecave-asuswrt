@@ -1,143 +1,74 @@
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+/*
+ * libssl.so.1.0.0 compatibility shim for prebuilt ASUS blobs (Blue Cave NG)
+ *
+ * DT_NEEDED on libssl.so.3 and the libcrypto.so.1.0.0 shim. Exports only the
+ * OpenSSL 1.0 libssl symbols that 3.x removed. Everything else resolves by
+ * name from libssl.so.3. See crypto_compat.c.
+ *
+ * SPDX-License-Identifier: Apache-2.0 OR GPL-2.0-only
+ */
 
-#ifndef LIBCRYPTO_REAL_PATH
-#define LIBCRYPTO_REAL_PATH "/usr/lib/libcrypto.so.3"
-#endif
-#ifndef LIBSSL_REAL_PATH
-#define LIBSSL_REAL_PATH "/usr/lib/libssl.so.3"
-#endif
+#include <openssl/crypto.h>
+#include <openssl/ssl.h>
 
-static __attribute__((noreturn)) void compat_fatal(const char *what, const char *detail)
+#undef SSL_library_init
+#undef SSL_load_error_strings
+#undef SSLv23_method
+#undef SSLv23_server_method
+#undef SSL_cache_hit
+#undef SSL_get_peer_certificate
+#undef SSL_get_ex_new_index
+#undef SSL_SESSION_get_ex_new_index
+#undef SSL_state
+
+#define EXPORT __attribute__((visibility("default")))
+
+EXPORT int SSL_library_init(void)
 {
-	fprintf(stderr, "openssl10-compat: %s: %s\n", what,
-		detail != NULL ? detail : "unknown error");
-	_Exit(127);
+	return OPENSSL_init_ssl(0, NULL);
 }
 
-static const char *compat_getenv(const char *name)
+EXPORT void SSL_load_error_strings(void)
 {
-#if defined(__GLIBC__)
-	return secure_getenv(name);
-#else
-	(void)name;
-	compat_fatal("unsupported libc environment security", "secure_getenv unavailable");
-	return NULL;
-#endif
+	OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL);
 }
 
-/* HND rc exports this fixed system-only search path to every service. */
-static int trusted_hnd_library_path(const char *value)
+/* "SSLv23" meant "highest version both sides support", which is TLS_method in 1.1+ */
+EXPORT const SSL_METHOD *SSLv23_method(void) { return TLS_method(); }
+EXPORT const SSL_METHOD *SSLv23_server_method(void) { return TLS_server_method(); }
+
+EXPORT int SSL_cache_hit(SSL *s) { return SSL_session_reused(s); }
+
+/* 1.0's SSL_get_peer_certificate already returned a new reference
+ * (the caller frees it), so it matches SSL_get1_peer_certificate exactly. */
+EXPORT X509 *SSL_get_peer_certificate(const SSL *s) { return SSL_get1_peer_certificate(s); }
+
+EXPORT int SSL_get_ex_new_index(long argl, void *argp, CRYPTO_EX_new *new_func,
+				CRYPTO_EX_dup *dup_func, CRYPTO_EX_free *free_func)
 {
-	static const char *const trusted_dirs[] = {
-		"/lib",
-		"/usr/lib",
-		"/lib/aarch64",
-	};
-	const char *component;
-
-	if (value == NULL || *value == '\0')
-		return 1;
-
-	for (component = value;;) {
-		const char *end = component;
-		size_t length;
-		size_t i;
-
-		while (*end != '\0' && *end != ':')
-			++end;
-		length = (size_t)(end - component);
-		if (length == 0)
-			return 0;
-
-		for (i = 0; i < sizeof(trusted_dirs) / sizeof(trusted_dirs[0]); ++i) {
-			if (strlen(trusted_dirs[i]) == length &&
-			    memcmp(component, trusted_dirs[i], length) == 0)
-				break;
-		}
-		if (i == sizeof(trusted_dirs) / sizeof(trusted_dirs[0]))
-			return 0;
-		if (*end == '\0')
-			return 1;
-		component = end + 1;
-	}
+	return CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_SSL, argl, argp, new_func, dup_func, free_func);
 }
 
-static void reject_unsafe_openssl_env(void)
+EXPORT int SSL_SESSION_get_ex_new_index(long argl, void *argp, CRYPTO_EX_new *new_func,
+					CRYPTO_EX_dup *dup_func, CRYPTO_EX_free *free_func)
 {
-	static const char *const env_names[] = {
-		"OPENSSL_CONF",
-		"OPENSSL_CONF_INCLUDE",
-		"OPENSSL_MODULES",
-		"OPENSSL_ENGINES",
-		"LD_PRELOAD",
-		"LD_AUDIT",
-		"LD_ORIGIN_PATH",
-		"LD_DEBUG",
-		"LD_DEBUG_OUTPUT",
-		"LD_PROFILE",
-		"LD_ASSUME_KERNEL",
-		"LD_HWCAP_MASK",
-		"LD_DYNAMIC_WEAK",
-	};
-	const char *library_path;
-	size_t i;
-
-	library_path = compat_getenv("LD_LIBRARY_PATH");
-	if (!trusted_hnd_library_path(library_path))
-		compat_fatal("refusing unsafe loader search path from environment",
-			"LD_LIBRARY_PATH");
-
-	for (i = 0; i < sizeof(env_names) / sizeof(env_names[0]); ++i) {
-		const char *value = compat_getenv(env_names[i]);
-		if (value != NULL && *value != '\0')
-			compat_fatal("refusing unsafe loader/OpenSSL runtime override from environment",
-				env_names[i]);
-	}
+	return CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_SSL_SESSION, argl, argp, new_func, dup_func, free_func);
 }
 
-static void validate_ssl_backend(void)
+/* 1.0 numeric handshake states, approximated from the 3.x state machine.
+ * Blobs only compare against SSL_ST_OK / SSL_ST_BEFORE / SSL_ST_INIT. */
+#define ST10_CONNECT	0x1000
+#define ST10_ACCEPT	0x2000
+#define ST10_BEFORE	0x4000
+#define ST10_OK		0x03
+
+EXPORT int SSL_state(const SSL *s)
 {
-	typedef unsigned long (*version_fn_t)(void);
-	void *crypto_handle;
-	void *ssl_handle;
-	version_fn_t crypto_version;
-	version_fn_t ssl_version;
-	const char *err;
+	int side = SSL_is_server((SSL *)s) ? ST10_ACCEPT : ST10_CONNECT;
 
-	reject_unsafe_openssl_env();
-	crypto_handle = dlopen(LIBCRYPTO_REAL_PATH, RTLD_NOW | RTLD_LOCAL);
-	if (crypto_handle == NULL)
-		compat_fatal("dlopen(libcrypto.so.3) failed", dlerror());
-	ssl_handle = dlopen(LIBSSL_REAL_PATH, RTLD_NOW | RTLD_LOCAL);
-	if (ssl_handle == NULL)
-		compat_fatal("dlopen(libssl.so.3) failed", dlerror());
-
-	dlerror();
-	crypto_version = (version_fn_t)dlsym(crypto_handle, "OpenSSL_version_num");
-	err = dlerror();
-	if (err != NULL || crypto_version == NULL || (crypto_version() >> 28) != 3)
-		compat_fatal("unexpected libcrypto.so.3 backend", err);
-	dlerror();
-	ssl_version = (version_fn_t)dlsym(ssl_handle, "OpenSSL_version_num");
-	err = dlerror();
-	if (err != NULL || ssl_version == NULL || (ssl_version() >> 28) != 3)
-		compat_fatal("unexpected libssl.so.3 backend", err);
-	if ((void *)crypto_version != (void *)ssl_version)
-		compat_fatal("libssl.so.3 resolved against an unexpected libcrypto.so.3 instance",
-			LIBCRYPTO_REAL_PATH);
-
-	dlclose(ssl_handle);
-	dlclose(crypto_handle);
+	if (SSL_is_init_finished(s))
+		return ST10_OK;
+	if (SSL_in_before(s))
+		return ST10_BEFORE | side;
+	return side;
 }
-
-/* Disabled only by the dedicated concurrency test variant. */
-#ifndef COMPAT_DISABLE_CONSTRUCTOR
-static void __attribute__((constructor)) preload_ssl_compat(void)
-{
-	validate_ssl_backend();
-}
-#endif

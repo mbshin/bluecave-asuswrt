@@ -2655,6 +2655,7 @@ openssl-3.5/Makefile:
 
 openssl-3.5: openssl-3.5/Makefile
 	$(MAKE) $(PARALLEL_BUILD) -C openssl-3.5 && $(MAKE) $@-stage
+	$(MAKE) -C openssl10-compat
 
 openssl-3.5-clean:
 	[ ! -f openssl-3.5/Makefile ] || $(MAKE) -C openssl-3.5 clean
@@ -2673,7 +2674,7 @@ ifneq ($(wildcard openssl-3.5/Makefile),)
 	chmod 0500 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/sbin/openssl
 	cd $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib && rm -f libcrypto.so && ln -sf libcrypto.so.3 libcrypto.so
 	cd $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib && rm -f libssl.so && ln -sf libssl.so.3 libssl.so
-	$(MAKE) -C openssl10-compat install
+	$(MAKE) -C openssl10-compat install INSTALLDIR=$(INSTALLDIR) INSTALLSUBDIR=$(INSTALLSUBDIR)
 endif
 
 openssl-3.5-stage:
