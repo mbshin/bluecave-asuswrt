@@ -1825,6 +1825,9 @@ config RTCONFIG_OPENSSL10
 config RTCONFIG_OPENSSL11
 	bool "OpenSSL 1.1.x"
 
+config RTCONFIG_OPENSSL35
+	bool "OpenSSL 3.5.x (with openssl10-compat for 1.0 blobs)"
+
 endchoice
 
 config RTCONFIG_ASD
