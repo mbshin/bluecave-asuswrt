@@ -19,6 +19,39 @@
  * with a fixed argv (no shell); all arguments are constants or fixed paths. */
 static const char *host_key_types[] = { "rsa", "ecdsa", "ed25519", NULL };
 
+/* nvram variables where stock/SWRT firmware kept host keys; migrating them
+ * keeps the host key fingerprint across the upgrade. */
+static const char *legacy_nvram_key(const char *type)
+{
+	if (!strcmp(type, "rsa"))
+		return "sshd_hostkey";
+	if (!strcmp(type, "ecdsa"))
+		return "sshd_ecdsakey";
+	return NULL;
+}
+
+/* f_size() returns (unsigned long)-1 for a missing file */
+static int key_ok(const char *path)
+{
+	unsigned long n = f_size(path);
+
+	return n != (unsigned long)-1 && n > 0;
+}
+
+/* Put a host key at path: legacy nvram copy first, else generate one. */
+static int make_host_key(const char *type, const char *path)
+{
+	const char *nv = legacy_nvram_key(type);
+
+	if (nv && *nvram_safe_get(nv) && nvram_get_file(nv, path, 2048) && key_ok(path)) {
+		chmod(path, 0600);	/* nvram_get_file() writes 0644 */
+		return 0;
+	}
+	unlink(path);
+	eval("dropbearkey", "-t", (char *)type, "-f", (char *)path);
+	return key_ok(path) ? 0 : -1;
+}
+
 static void check_host_keys(void)
 {
 	char src[64], dst[64];
@@ -32,15 +65,16 @@ static void check_host_keys(void)
 
 	for (t = host_key_types; *t; t++) {
 		snprintf(dst, sizeof(dst), "/etc/dropbear/dropbear_%s_host_key", *t);
-		if (nojffs) {
-			eval("dropbearkey", "-t", (char *)*t, "-f", dst);
-			continue;
-		}
-		snprintf(src, sizeof(src), "/jffs/.ssh/dropbear_%s_host_key", *t);
-		if (!f_exists(src))
-			eval("dropbearkey", "-t", (char *)*t, "-f", src);
 		unlink(dst);
-		eval("ln", "-s", src, dst);
+		if (!nojffs) {
+			snprintf(src, sizeof(src), "/jffs/.ssh/dropbear_%s_host_key", *t);
+			if ((key_ok(src) || make_host_key(*t, src) == 0) &&
+			    symlink(src, dst) == 0)
+				continue;
+			logmessage("dropbear", "cannot use %s - %s host key in RAM", src, *t);
+		}
+		if (make_host_key(*t, dst))
+			logmessage("dropbear", "failed to create %s host key", *t);
 	}
 
 	/* DSS is no longer supported by dropbear; drop the stale key */
@@ -58,10 +92,10 @@ int start_sshd(void)
 		NULL };
 	int index = 3;
 
-	if (nvram_get_int("sshd_port") <= 0 || nvram_get_int("sshd_port") > 65535) {
-		nvram_set_int("sshd_enable", 0);
+	/* An invalid port falls back to 22; never turn SSH off here, since on a
+	 * wireless-only node that would lock the admin out. */
+	if (nvram_get_int("sshd_port") <= 0 || nvram_get_int("sshd_port") > 65535)
 		nvram_set("sshd_port", "22");
-	}
 
 	if (!nvram_get_int("sshd_enable"))
 		return 0;
