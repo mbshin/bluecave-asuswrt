@@ -53,7 +53,9 @@ void svr_auth_password(int valid_user) {
 	char * passwdcrypt = NULL; /* the crypt from /etc/passwd or /etc/shadow */
 	char * testcrypt = NULL; /* crypt generated from the user's password sent */
 	char * password = NULL;
+#ifdef HAVE_ASUS_OPENSSL_CRYPT
 	char crypt_buf[256] = {0};
+#endif
 	unsigned int passwordlen;
 	unsigned int changepw;
 
@@ -70,10 +72,14 @@ void svr_auth_password(int valid_user) {
 		/* the first bytes of passwdcrypt are the salt */
 		passwdcrypt = ses.authstate.pw_passwd;
 		testcrypt = crypt(password, passwdcrypt);
+#ifdef HAVE_ASUS_OPENSSL_CRYPT
+		/* Newer ASUS libshared only; SWRT 5.2.9 writes $1$ (MD5) hashes
+		 * that uClibc crypt() handles, so the fallback is not needed. */
 		if(testcrypt == NULL || *testcrypt == '\0'){
 			asus_openssl_crypt(password, passwdcrypt, crypt_buf, sizeof(crypt_buf));
 			testcrypt = crypt_buf;
 		}
+#endif
 	}
 	m_burn(password, passwordlen);
 	m_free(password);

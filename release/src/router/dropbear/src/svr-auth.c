@@ -108,7 +108,9 @@ void recv_msg_userauth_request() {
 		dropbear_exit("unknown service in auth");
 	}
 
-#ifdef SECURITY_NOTIFY
+#if defined(SECURITY_NOTIFY) && defined(HAVE_PTCSRV_LOCKED)
+	/* IS_PTCSRV_LOCKED is not in SWRT 5.2.9's libptcsrv (only
+	 * SEND_PTCSRV_EVENT is); protect_srv still records failures. */
 	if (IS_PTCSRV_LOCKED(PROTECTION_SERVICE_SSH, svr_ses.hoststring)) {
 		SEND_PTCSRV_EVENT(PROTECTION_SERVICE_SSH,
 				RPT_FAIL, svr_ses.hoststring,
