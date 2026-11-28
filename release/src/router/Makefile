@@ -2654,6 +2654,8 @@ openssl-3.5/Makefile:
 	@touch $@
 
 openssl-3.5: openssl-3.5/Makefile
+	# openssl10-compat replaces these with linker scripts; OpenSSL itself must link the real libs
+	cd openssl-3.5 && for l in libcrypto libssl; do [ ! -f $$l.so.3 ] || ln -sfn $$l.so.3 $$l.so; done
 	$(MAKE) $(PARALLEL_BUILD) -C openssl-3.5 && $(MAKE) $@-stage
 	$(MAKE) -C openssl10-compat
 
@@ -5166,7 +5168,7 @@ openpam-clean:
 openvpn/dh2048.pem:
 	openssl dhparam -dsaparam -out $@ 2048
 
-openvpn: shared openssl-1.0 lzo openpam zlib openvpn/dh2048.pem openvpn/Makefile
+openvpn: shared openssl $(if $(filter y,$(RTCONFIG_OPENSSL35)),openssl10-compat) lzo openpam zlib openvpn/dh2048.pem openvpn/Makefile
 	$(MAKE) $(PARALLEL_BUILD) -C $@
 
 openvpn/Makefile:
@@ -5191,6 +5193,7 @@ openvpn/Makefile:
 			--disable-selinux --disable-socks --enable-password-save \
 			--enable-plugin-auth-pam \
 			ac_cv_lib_resolv_gethostbyname=no \
+			$(if $(filter y,$(RTCONFIG_OPENSSL35)),ac_cv_func_EVP_PKEY_id=yes) \
 	)
 
 openvpn-clean:
