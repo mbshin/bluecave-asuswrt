@@ -233,7 +233,13 @@ ieee80211d=`db2fapi_convert boolean Dot11dEnable $interface_index`
 # When auto channel is enabled and an EndPoint is enabled and connected on this radio, set acs_sta
 # When auto channel is enabled and an EndPoint is not enabled on this radio, set acs_smart
 auto_channel=`db2fapi_convert boolean AutoChannelEnable $interface_index`
-if [ "$auto_channel" = "1" ]
+# bluecave-ng: on an AiMesh node / repeater always follow the uplink. SWRT's prebuilt
+# lantiq-wave.o passes AutoChannelEnable=0 with a fixed 5GHz channel (seen: DFS 60 with
+# ieee80211h=0, so hostapd can't start); official 384 firmware ends up with acs_sta_mode.
+if [ "$re_mode" = "1" ] || [ "$sw_mode" = "2" ]
+then
+	channel="acs_sta_mode"
+elif [ "$auto_channel" = "1" ]
 then
 	channel="acs_smart"
 	#If it is re mode or repeater mode, set channel as acs_sta_mode.
