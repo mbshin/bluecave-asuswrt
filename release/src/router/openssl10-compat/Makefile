@@ -4,11 +4,12 @@ include ../common.mak
 OSSL3 := $(abspath $(TOP)/openssl-3.5)
 SHIM := $(abspath $(CURDIR))
 
-# gcc 4.8 / uClibc: no -fstack-protector-strong, no -fno-semantic-interposition
+# gcc 4.8 / uClibc 0.9.33: no -fstack-protector-strong, no -fno-semantic-interposition,
+# and no SSP at all (the toolchain's libc has no __stack_chk_fail/__stack_chk_guard)
 CFLAGS += -fPIC -Os -Wall -Wno-deprecated-declarations $(EXTRACFLAGS) \
-	-fvisibility=hidden -fstack-protector-all -D_FORTIFY_SOURCE=2 \
+	-fvisibility=hidden \
 	-DOPENSSL_API_COMPAT=0x10100000L -I$(OSSL3)/include
-SHARED_FLAGS := $(EXTRALDFLAGS) -shared -Wl,--gc-sections \
+SHARED_FLAGS := $(EXTRALDFLAGS) -shared -Wl,--gc-sections -Wl,-z,defs \
 	-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack
 
 all: libcrypto.so.1.0.0 libssl.so.1.0.0 check ldscripts
