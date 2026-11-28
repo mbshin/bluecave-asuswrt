@@ -15,6 +15,8 @@
 #undef SSL_load_error_strings
 #undef SSLv23_method
 #undef SSLv23_server_method
+#undef SSLv3_method
+#undef SSLv3_server_method
 #undef SSL_cache_hit
 #undef SSL_get_peer_certificate
 #undef SSL_get_ex_new_index
@@ -36,6 +38,12 @@ EXPORT void SSL_load_error_strings(void)
 /* "SSLv23" meant "highest version both sides support", which is TLS_method in 1.1+ */
 EXPORT const SSL_METHOD *SSLv23_method(void) { return TLS_method(); }
 EXPORT const SSL_METHOD *SSLv23_server_method(void) { return TLS_server_method(); }
+
+/* OpenSSL 3.5 is built no-ssl3-method, so these are gone. SSLv3 itself can't
+ * be negotiated any more; hand back the TLS method rather than NULL so a blob
+ * that doesn't check SSL_CTX_new() still gets a working (TLS) context. */
+EXPORT const SSL_METHOD *SSLv3_method(void) { return TLS_method(); }
+EXPORT const SSL_METHOD *SSLv3_server_method(void) { return TLS_server_method(); }
 
 EXPORT int SSL_cache_hit(SSL *s) { return SSL_session_reused(s); }
 
