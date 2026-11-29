@@ -69,7 +69,14 @@ export PATH := $(RELEASEDIR)/tools:$(SRCBASE)/ctools:$(PATH)
 
 #export LANTIQ_OVERCLOCK := y
 export SWRT_VER := $(SWRT_VER_MAJOR)$(SWRT_VER_MINOR)
+# bluecave-ng: tag our builds (EXTENDNO/IMGNAME become BLUECAVE_NG<n>_R5.2.9-g<sha>).
+# RT_FWVER (SWRT_VER_MINOR) is left alone so SWRT version comparisons are unaffected.
+BLUECAVE_NG_VER ?= 1
+ifeq ($(SWRT_NAME),BLUECAVE)
+export SWRTVER := $(SWRT_NAME)_NG$(BLUECAVE_NG_VER)_$(SWRT_VER)
+else
 export SWRTVER := $(SWRT_NAME)_$(SWRT_VER)
+endif
 
 # tmp depend on busybox
 E2FSPROGS := $(if $(filter $(BUSYBOX),busybox-1.17.4),n,y)
