@@ -5201,6 +5201,8 @@ openvpn: shared openssl $(if $(filter y,$(RTCONFIG_OPENSSL35)),openssl10-compat)
 
 openvpn/Makefile:
 	( cd openvpn ; [ -x configure ] || ./autogen.sh ; \
+		touch aclocal.m4 ; sleep 1 ; touch configure config.h.in ; sleep 1 ; \
+		find . -name Makefile.in -exec touch {} + ; \
 		OPENSSL_CFLAGS="-I$(TOP)/openssl/include" \
 		OPENSSL_LIBS="-L$(TOP)/openssl/ -lssl -lcrypto" \
 		LIBPAM_CFLAGS="-I$(TOP)/openpam/include" \
