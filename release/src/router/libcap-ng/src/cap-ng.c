@@ -101,6 +101,7 @@ static void update_ambient_set(capng_act_t action, unsigned int capability,
 // compile-in file system capabilities
 #if !defined(HAVE_ATTR_XATTR_H) && !defined (HAVE_SYS_XATTR_H)
 #undef VFS_CAP_U32
+#define CAPNG_NO_FILE_CAPS 1	/* Blue Cave NG: VFS_CAP_U32 is redefined below, so guard on this */
 #endif
 
 #ifdef VFS_CAP_U32
@@ -558,7 +559,7 @@ if (HAVE_PR_CAP_AMBIENT) {
 	return rc;
 }
 
-#ifdef VFS_CAP_U32
+#if defined(VFS_CAP_U32) && !defined(CAPNG_NO_FILE_CAPS)
 #ifdef VFS_CAP_REVISION_3
 static int load_data(const struct vfs_ns_cap_data *filedata, int size)
 #else
@@ -620,7 +621,7 @@ static int load_data(const struct vfs_cap_data *filedata, int size)
 
 int capng_get_caps_fd(int fd)
 {
-#ifndef VFS_CAP_U32
+#if !defined(VFS_CAP_U32) || defined(CAPNG_NO_FILE_CAPS)
 	return -1;
 #else
 	int rc;
@@ -880,7 +881,7 @@ out:
 	return rc;
 }
 
-#ifdef VFS_CAP_U32
+#if defined(VFS_CAP_U32) && !defined(CAPNG_NO_FILE_CAPS)
 #ifdef VFS_CAP_REVISION_3
 static int save_data(struct vfs_ns_cap_data *filedata, int *size)
 #else
@@ -923,7 +924,7 @@ static int save_data(struct vfs_cap_data *filedata, int *size)
 
 int capng_apply_caps_fd(int fd)
 {
-#ifndef VFS_CAP_U32
+#if !defined(VFS_CAP_U32) || defined(CAPNG_NO_FILE_CAPS)
 	return -1;
 #else
 	int rc, size = 0;
