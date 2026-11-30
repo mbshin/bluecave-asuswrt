@@ -5679,7 +5679,8 @@ curl/Makefile: curl/configure
 		--disable-manual --disable-libcurl-option $(if $(RTCONFIG_IPV6),--enable-ipv6,--disable-ipv6) \
 		--disable-threaded-resolver --disable-ntlm-wb \
 		--disable-doh --disable-netrc --disable-dnsshuffle \
-		--disable-progress-meter --without-zlib \
+		--disable-progress-meter --without-zlib --without-libpsl \
+		--without-brotli --without-zstd --without-libidn2 --without-nghttp2 \
 		--with-ssl=$(STAGEDIR)/usr --with-ca-fallback \
 		--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt \
 		CFLAGS="-Os -Wall -ffunction-sections -fdata-sections" \
@@ -5695,11 +5696,11 @@ curl: openssl curl/Makefile
 
 curl-install:
 	@$(SEP)
-	install -D curl/lib/.libs/libcurl.so.4.6.0 $(INSTALLDIR)/curl/usr/lib/libcurl.so.4.6.0
-	$(STRIP) $(INSTALLDIR)/curl/usr/lib/libcurl.so.4.6.0
+	install -D curl/lib/.libs/libcurl.so.4.8.0 $(INSTALLDIR)/curl/usr/lib/libcurl.so.4.8.0
+	$(STRIP) $(INSTALLDIR)/curl/usr/lib/libcurl.so.4.8.0
 	cd $(INSTALLDIR)/curl/usr/lib && \
-		ln -sf libcurl.so.4.6.0 libcurl.so && \
-		ln -sf libcurl.so.4.6.0 libcurl.so.4
+		ln -sf libcurl.so.4.8.0 libcurl.so && \
+		ln -sf libcurl.so.4.8.0 libcurl.so.4
 ifeq ($(or $(RTCONFIG_SPEEDTEST),$(RTCONFIG_LETSENCRYPT)),y)
 	# for speedtest
 	install -D curl/src/.libs/curl $(INSTALLDIR)/curl/usr/sbin/curl
