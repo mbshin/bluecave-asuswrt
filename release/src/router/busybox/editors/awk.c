@@ -47,6 +47,15 @@
 
 #include "libbb.h"
 #include "xregex.h"
+
+/* Blue Cave NG: this awk.c is Merlin's backport of the 2021 CVE fixes and
+ * uses two libbb helpers that 1.25.1 doesn't have. */
+#ifndef bb_simple_error_msg
+# define bb_simple_error_msg(msg) bb_error_msg("%s", (msg))
+#endif
+#ifndef bb_die_memory_exhausted
+# define bb_die_memory_exhausted() bb_error_msg_and_die("%s", bb_msg_memory_exhausted)
+#endif
 #include <math.h>
 
 /* This is a NOEXEC applet. Be very careful! */
