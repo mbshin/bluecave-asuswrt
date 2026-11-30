@@ -4385,8 +4385,8 @@ wtfast-install:
 
 # Media libraries
 
-sqlite/stamp-h1:
-	cd sqlite && \
+sqlite/Makefile:
+	cd sqlite && autoreconf -i -f && \
 	CC=$(CC) CFLAGS="-Os $(EXTRACFLAGS) -ffunction-sections -fdata-sections -fPIC" \
 		LDFLAGS="-ffunction-sections -fdata-sections -Wl,--gc-sections -lpthread -ldl" \
 		$(CONFIGURE) --prefix=/usr --enable-shared --enable-static \
@@ -4394,17 +4394,18 @@ sqlite/stamp-h1:
 		--disable-dependency-tracking
 	touch $@
 
-sqlite: sqlite/stamp-h1
+sqlite: sqlite/Makefile
 	@$(MAKE) -C sqlite all
 
 sqlite-clean:
-	-@$(MAKE) -C sqlite clean
-	@rm -f sqlite/stamp-h1
+	[ ! -f sqlite/Makefile ] || $(MAKE) -C sqlite distclean
+	@rm -f sqlite/Makefile
 
 sqlite-install: sqlite
 	@$(SEP)
-	install -D sqlite/.libs/libsqlite3.so.0 $(INSTALLDIR)/sqlite/usr/lib/libsqlite3.so.0
-	$(STRIP) $(INSTALLDIR)/sqlite/usr/lib/libsqlite3.so.0
+	install -D sqlite/.libs/libsqlite3.so.0.8.6 $(INSTALLDIR)/sqlite/usr/lib/libsqlite3.so.0.8.6
+	$(STRIP) $(INSTALLDIR)/sqlite/usr/lib/libsqlite3.so.0.8.6
+	cd $(INSTALLDIR)/sqlite/usr/lib && ln -sf libsqlite3.so.0.8.6 libsqlite3.so.0
 
 # sqlite encrpted version
 sqlCipher/stamp-h1:
