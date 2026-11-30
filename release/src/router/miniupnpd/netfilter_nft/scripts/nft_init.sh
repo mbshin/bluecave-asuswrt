@@ -1,47 +1,64 @@
-#! /bin/sh
+#!/bin/sh
+# vim: set sw=4 ts=4 expandtab:
+#
+# establish the chains that miniupnpd will update dynamically
+#
+# 'add' doesn't raise an error if the object already exists. 'create' does.
+#
 
-nft list table nat > /dev/null
-nft_nat_exists=$?
-nft list table filter > /dev/null
-nft_filter_exists=$?
-nft list table mangle > /dev/null
-nft_mangle_exists=$?
+. "$(dirname "$0")/miniupnpd_functions.sh"
 
-if [ $nft_nat_exists -eq "1" ]; then
-	echo "create nat"
-	nft "add table nat"
-fi
-if [ $nft_filter_exists -eq "1" ]; then
-	echo "create filter"
-	nft "add table filter"
-fi
-if [ $nft_mangle_exists -eq "1" ]; then
-	echo "create mangle"
-	nft "add table mangle"
+# create chain if it doesn't exist
+# arguments : existing_chains, table, chain, params
+create_chain() {
+    if echo $1 | grep -w -q $3; then
+        echo "Chain $3 already exists in table $2"
+    else
+        $NFT create chain $af $2 $3 $4 || exit 1
+    fi
+}
+
+# create table if it doesn't exist
+# arguments : existing_tables, table
+create_table() {
+    if echo $1 | grep -w -q $2; then
+        echo "Table $2 already exists"
+    else
+        $NFT create table $af $2 \
+            '{comment "created by miniupnpd init script";}' || exit 1
+    fi
+}
+
+# arguments : table chain jump_dest
+insert_jump() {
+    if ! $NFT list chain $af $1 $2 | \
+        sed -n '/^\t\tjump /p' | grep -q "jump $3"
+    then
+        $NFT insert rule $af $1 $2 "jump $3" || exit 1
+    fi
+}
+
+existing_tables=$($NFT list tables $af | cut -d' ' -f3)
+create_table "$existing_tables" $TABLE
+
+existing_chains=$($NFT list table $af $TABLE | sed -n 's/^\tchain \([^ ]*\).*/\1/p')
+create_chain "$existing_chains" $TABLE forward \
+    '{type filter hook forward priority 0; policy drop; comment "created by miniupnpd init script";}'
+create_chain "$existing_chains" $TABLE $CHAIN
+
+insert_jump $TABLE forward $CHAIN
+
+if [ "$TABLE" != "$NAT_TABLE" ] ; then
+    create_table "$existing_tables" $NAT_TABLE
 fi
 
-nft list chain nat miniupnpd > /dev/null
-nft_nat_miniupnpd_exists=$?
-nft list chain nat miniupnpd-pcp-peer > /dev/null
-nft_nat_miniupnpd_pcp_peer_exists=$?
-nft list chain filter miniupnpd > /dev/null
-nft_filter_miniupnpd_exists=$?
-nft list chain mangle miniupnpd > /dev/null
-nft_mangle_miniupnpd_exists=$?
+existing_chains=$($NFT list table $af $NAT_TABLE | sed -n 's/^\tchain \([^ ]*\).*/\1/p')
+create_chain "$existing_chains" $NAT_TABLE prerouting \
+    '{type nat hook prerouting priority -100; policy accept; comment "created by miniupnpd init script";}'
+create_chain "$existing_chains" $NAT_TABLE postrouting \
+    '{type nat hook postrouting priority 100; policy accept; comment "created by miniupnpd init script";}'
+create_chain "$existing_chains" $NAT_TABLE $PREROUTING_CHAIN
+create_chain "$existing_chains" $NAT_TABLE $POSTROUTING_CHAIN
 
-if [ $nft_nat_miniupnpd_exists -eq "1" ]; then
-	echo "create chain in nat"
-	nft "add chain nat miniupnpd"
-fi
-if [ $nft_nat_miniupnpd_pcp_peer_exists -eq "1" ]; then
-	echo "create pcp peer chain in nat"
-	nft "add chain nat miniupnpd-pcp-peer"
-fi
-if [ $nft_filter_miniupnpd_exists -eq "1" ]; then
-	echo "create chain in filter "
-	nft "add chain filter miniupnpd"
-fi
-if [ $nft_mangle_miniupnpd_exists -eq "1" ]; then
-	echo "create chain in mangle"
-	nft "add chain mangle miniupnpd"
-fi
+insert_jump $NAT_TABLE prerouting $PREROUTING_CHAIN
+insert_jump $NAT_TABLE postrouting $POSTROUTING_CHAIN

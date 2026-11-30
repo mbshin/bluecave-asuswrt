@@ -3156,19 +3156,20 @@ iptables-1.4.x-clean:
 	@rm -f iptables-1.4.x/Makefile
 
 miniupnpd/config.h: shared/version.h
-	cd miniupnpd && ./genconfig.sh --vendorcfg --leasefile
+	cd miniupnpd && ./configure --vendorcfg --leasefile --portinuse --iptablespath=$(TOP)/$(IPTABLES) --disable-pppconn
 
-miniupnpd: $(IPTABLES) miniupnpd/config.h
+miniupnpd: $(IPTABLES) e2fsprogs miniupnpd/config.h
 	@$(SEP)
+	cp -f ./shared/version.h miniupnpd/.
 	PKG_CONFIG=false ARCH=$(PLATFORM_ARCH) \
-	$(MAKE) $(PARALLEL_BUILD) -C $@ -f Makefile.asus \
+	$(MAKE) $(PARALLEL_BUILD) -C $@ -f Makefile \
 		IPTABLESPATH=$(TOP)/$(IPTABLES) \
-		EXTRACFLAGS="-Os $(EXTRACFLAGS) -idirafter$(KERNEL_HEADER_DIR) -ffunction-sections -fdata-sections" \
-		LDFLAGS="$(EXTRALDFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -L$(IPTC_LIBDIR)" \
-		LDLIBS="-Wl,--as-needed -lrt $(IPTC_LIBS)"
+		EXTRACFLAGS="-Os $(EXTRACFLAGS) -idirafter$(KERNEL_HEADER_DIR) -ffunction-sections -fdata-sections -I$(TOP)/e2fsprogs/lib" \
+		LDFLAGS="$(EXTRALDFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -L$(IPTC_LIBDIR) -L$(TOP)/e2fsprogs/lib" \
+		LDLIBS="-Wl,--as-needed -luuid -lrt $(IPTC_LIBS)"
 
 miniupnpd-clean:
-	-@$(MAKE) -C miniupnpd -f Makefile.asus clean
+	-@$(MAKE) -C miniupnpd -f Makefile clean
 	-@rm miniupnpd/config.h
 
 miniupnpd_1.4: $(IPTABLES) shared/version.h

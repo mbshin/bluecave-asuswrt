@@ -1,7 +1,7 @@
-/* $Id: iptpinhole.c,v 1.14 2015/02/10 15:01:03 nanard Exp $ */
+/* $Id: iptpinhole.c,v 1.24 2025/01/25 21:18:16 nanard Exp $ */
 /* MiniUPnP project
- * http://miniupnp.free.fr/ or http://miniupnp.tuxfamily.org/
- * (c) 2012-2015 Thomas Bernard
+ * http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
+ * (c) 2012-2025 Thomas Bernard
  * This software is subject to the conditions detailed
  * in the LICENCE file provided within the distribution */
 
@@ -12,11 +12,11 @@
 #include <arpa/inet.h>
 #include <sys/queue.h>
 
-#include "../config.h"
+#include "config.h"
+#include "../macros.h"
 #include "iptpinhole.h"
 #include "../upnpglobalvars.h"
 #include "../upnputils.h"
-
 
 #ifdef ENABLE_UPNPPINHOLE
 
@@ -27,6 +27,8 @@
 #define IP6TC_HANDLE struct ip6tc_handle *
 
 static int next_uid = 1;
+
+static const char * miniupnpd_v6_filter_chain = "UPNP";
 
 static LIST_HEAD(pinhole_list_t, pinhole_t) pinhole_list;
 
@@ -52,7 +54,12 @@ void init_iptpinhole(void)
 
 void shutdown_iptpinhole(void)
 {
-	/* TODO empty list */
+	struct pinhole_t * p;
+	while(pinhole_list.lh_first != NULL) {
+		p = pinhole_list.lh_first;
+		LIST_REMOVE(p, entries);
+		free(p);
+	}
 }
 
 /* return uid */
@@ -163,17 +170,19 @@ ip6tc_init_verify_append(const char * table,
                          struct ip6t_entry * e)
 {
 	IP6TC_HANDLE h;
+	xt_chainlabel chainlabel;
 
 	h = ip6tc_init(table);
 	if(!h) {
 		syslog(LOG_ERR, "ip6tc_init error : %s", ip6tc_strerror(errno));
 		return -1;
 	}
-	if(!ip6tc_is_chain(chain, h)) {
+	strncpy(chainlabel, chain, sizeof(chainlabel));
+	if(!ip6tc_is_chain(chainlabel, h)) {
 		syslog(LOG_ERR, "chain %s not found", chain);
 		goto error;
 	}
-	if(!ip6tc_append_entry(chain, e, h)) {
+	if(!ip6tc_append_entry(chainlabel, e, h)) {
 		syslog(LOG_ERR, "ip6tc_append_entry() error : %s", ip6tc_strerror(errno));
 		goto error;
 	}
@@ -181,6 +190,7 @@ ip6tc_init_verify_append(const char * table,
 		syslog(LOG_ERR, "ip6tc_commit() error : %s", ip6tc_strerror(errno));
 		goto error;
 	}
+	ip6tc_free(h);
 	return 0;	/* ok */
 error:
 	ip6tc_free(h);
@@ -217,14 +227,21 @@ int add_pinhole(const char * ifname,
 	if (proto)
 		e->ipv6.flags |= IP6T_F_PROTO;
 
+	/* TODO: check if enforcing USE_IFNAME_IN_RULES is needed */
 	if(ifname)
 		strncpy(e->ipv6.iniface, ifname, IFNAMSIZ);
 	if(rem_host && (rem_host[0] != '\0')) {
-		inet_pton(AF_INET6, rem_host, &e->ipv6.src);
-		memset(&e->ipv6.smsk, 0xff, sizeof(e->ipv6.smsk));
+		if(inet_pton(AF_INET6, rem_host, &e->ipv6.src) < 1) {
+			syslog(LOG_WARNING, "failed to parse INET6 address \"%s\"", rem_host);
+		} else {
+			memset(&e->ipv6.smsk, 0xff, sizeof(e->ipv6.smsk));
+		}
 	}
-	inet_pton(AF_INET6, int_client, &e->ipv6.dst);
-	memset(&e->ipv6.dmsk, 0xff, sizeof(e->ipv6.dmsk));
+	if (inet_pton(AF_INET6, int_client, &e->ipv6.dst) < 1) {
+		syslog(LOG_WARNING, "failed to parse INET6 address \"%s\"", int_client);
+	} else {
+		memset(&e->ipv6.dmsk, 0xff, sizeof(e->ipv6.dmsk));
+	}
 
 	/*e->nfcache = NFC_IP_DST_PT;*/
 	/*e->nfcache |= NFC_UNKNOWN;*/
@@ -265,6 +282,43 @@ int add_pinhole(const char * ifname,
 }
 
 int
+find_pinhole(const char * ifname,
+             const char * rem_host, unsigned short rem_port,
+             const char * int_client, unsigned short int_port,
+             int proto,
+             char *desc, int desc_len, unsigned int * timestamp)
+{
+	struct pinhole_t * p;
+	struct in6_addr saddr;
+	struct in6_addr daddr;
+	UNUSED(ifname);
+
+	if(rem_host && (rem_host[0] != '\0')) {
+		if (inet_pton(AF_INET6, rem_host, &saddr) < 1) {
+			syslog(LOG_WARNING, "Failed to parse INET6 address \"%s\"", rem_host);
+			memset(&saddr, 0, sizeof(struct in6_addr));
+		}
+	} else {
+		memset(&saddr, 0, sizeof(struct in6_addr));
+	}
+	if (inet_pton(AF_INET6, int_client, &daddr) < 1) {
+		syslog(LOG_WARNING, "Failed to parse INET6 address \"%s\"", int_client);
+		memset(&daddr, 0, sizeof(struct in6_addr));
+	}
+	for(p = pinhole_list.lh_first; p != NULL; p = p->entries.le_next) {
+		if((proto == p->proto) && (rem_port == p->sport) &&
+		   (0 == memcmp(&saddr, &p->saddr, sizeof(struct in6_addr))) &&
+		   (int_port == p->dport) &&
+		   (0 == memcmp(&daddr, &p->daddr, sizeof(struct in6_addr)))) {
+			if(desc) strncpy(desc, p->desc, desc_len);
+			if(timestamp) *timestamp = p->timestamp;
+			return (int)p->uid;
+		}
+	}
+	return -2;	/* not found */
+}
+
+int
 delete_pinhole(unsigned short uid)
 {
 	struct pinhole_t * p;
@@ -273,6 +327,7 @@ delete_pinhole(unsigned short uid)
 	const struct ip6t_entry_match *match = NULL;
 	/*const struct ip6t_entry_target *target = NULL;*/
 	unsigned int index;
+	xt_chainlabel chainlabel;
 
 	p = get_pinhole(uid);
 	if(!p)
@@ -283,12 +338,13 @@ delete_pinhole(unsigned short uid)
 		syslog(LOG_ERR, "ip6tc_init error : %s", ip6tc_strerror(errno));
 		return -1;
 	}
-	if(!ip6tc_is_chain(miniupnpd_v6_filter_chain, h)) {
+	strncpy(chainlabel, miniupnpd_v6_filter_chain, sizeof(chainlabel));
+	if(!ip6tc_is_chain(chainlabel, h)) {
 		syslog(LOG_ERR, "chain %s not found", miniupnpd_v6_filter_chain);
 		goto error;
 	}
 	index = 0;
-	for(e = ip6tc_first_rule(miniupnpd_v6_filter_chain, h);
+	for(e = ip6tc_first_rule(chainlabel, h);
 	    e;
 	    e = ip6tc_next_rule(e, h)) {
 		if((e->ipv6.proto == p->proto) &&
@@ -298,8 +354,8 @@ delete_pinhole(unsigned short uid)
 			match = (const struct ip6t_entry_match *)&e->elems;
 			info = (const struct ip6t_tcp *)&match->data;
 			if((info->spts[0] == p->sport) && (info->dpts[0] == p->dport)) {
-				if(!ip6tc_delete_num_entry(miniupnpd_v6_filter_chain, index, h)) {
-					syslog(LOG_ERR, "ip6tc_delete_num_entry(%s,%d,...): %s",
+				if(!ip6tc_delete_num_entry(chainlabel, index, h)) {
+					syslog(LOG_ERR, "ip6tc_delete_num_entry(%s,%u,...): %s",
 					       miniupnpd_v6_filter_chain, index, ip6tc_strerror(errno));
 					goto error;
 				}
@@ -317,6 +373,7 @@ delete_pinhole(unsigned short uid)
 	}
 	ip6tc_free(h);
 	syslog(LOG_WARNING, "delete_pinhole() rule with PID=%hu not found", uid);
+	LIST_REMOVE(p, entries);
 	return -2;	/* not found */
 error:
 	ip6tc_free(h);

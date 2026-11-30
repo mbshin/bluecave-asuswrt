@@ -1,7 +1,7 @@
-/* $Id: ifacewatcher.c,v 1.7 2012/05/27 22:16:10 nanard Exp $ */
+/* $Id: ifacewatcher.c,v 1.10 2019/10/02 22:02:02 nanard Exp $ */
 /* MiniUPnP project
- * http://miniupnp.free.fr/ or http://miniupnp.tuxfamily.org/
- * (c) 2006-2015 Thomas Bernard
+ * http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
+ * (c) 2006-2026 Thomas Bernard
  *
  * ifacewatcher.c
  *
@@ -49,6 +49,7 @@
 #include <signal.h>
 
 #include "../config.h"
+#include "../macros.h"
 
 #ifdef USE_IFACEWATCHER
 
@@ -232,7 +233,10 @@ ProcessInterfaceDown(struct ifinfomsg *ifi)
 void
 ProcessInterfaceWatchNotify(int s)
 {
-	char buffer[4096];
+	/* https://www.kernel.org/doc/html/v6.1/userspace-api/netlink/intro.html#buffer-sizing
+	 * Netlink expects that the user buffer will be at least 8kB or a page
+	 * size of the CPU architecture, whichever is bigger */
+	char buffer[8192];
 	struct iovec iov;
 	struct msghdr hdr;
 	struct nlmsghdr *nlhdr;
@@ -261,6 +265,9 @@ ProcessInterfaceWatchNotify(int s)
 		syslog(LOG_ERR, "recvmsg(s, &hdr, 0): %m");
 		return;
 	}
+	if (hdr.msg_flags & MSG_TRUNC) {
+		syslog(LOG_WARNING, "NETLINK message truncated len=%d", len);
+	}
 
 	if(ext_if_name) {
 		ext_if_name_index = if_nametoindex(ext_if_name);
@@ -280,6 +287,7 @@ ProcessInterfaceWatchNotify(int s)
 		switch(nlhdr->nlmsg_type) {
 		case RTM_DELLINK:
 			is_del = 1;
+			FALL_THROUGH;
 		case RTM_NEWLINK:
 #if 0
 /* disabled at the moment */
@@ -295,6 +303,7 @@ ProcessInterfaceWatchNotify(int s)
 			break;
 		case RTM_DELADDR:
 			is_del = 1;
+			FALL_THROUGH;
 		case RTM_NEWADDR:
 			/* see /usr/include/linux/netlink.h
 			 * and /usr/include/linux/rtnetlink.h */
@@ -324,7 +333,7 @@ ProcessInterfaceWatchNotify(int s)
 					{
 						struct ifa_cacheinfo *cache_info;
 						cache_info = RTA_DATA(rth);
-						snprintf(tmp, sizeof(tmp), "valid=%u prefered=%u",
+						snprintf(tmp, sizeof(tmp), "valid=%u preferred=%u",
 						         cache_info->ifa_valid, cache_info->ifa_prefered);
 					}
 					break;

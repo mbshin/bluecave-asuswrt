@@ -1,7 +1,8 @@
-/* $Id: upnpredirect.c,v 1.85 2014/12/09 09:17:54 nanard Exp $ */
-/* MiniUPnP project
- * http://miniupnp.free.fr/ or http://miniupnp.tuxfamily.org/
- * (c) 2006-2014 Thomas Bernard
+/* $Id: upnpredirect.c,v 1.102 2025/04/12 23:14:31 nanard Exp $ */
+/* vim: tabstop=4 shiftwidth=4 noexpandtab
+ * MiniUPnP project
+ * http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
+ * (c) 2006-2026 Thomas Bernard
  * This software is subject to the conditions detailed
  * in the LICENCE file provided within the distribution */
 
@@ -50,17 +51,6 @@
 #define PRIu64 "llu"
 #endif
 
-/* proto_atoi()
- * convert the string "UDP" or "TCP" to IPPROTO_UDP and IPPROTO_UDP */
-static int
-proto_atoi(const char * protocol)
-{
-	int proto = IPPROTO_TCP;
-	if(strcmp(protocol, "UDP") == 0)
-		proto = IPPROTO_UDP;
-	return proto;
-}
-
 #ifdef ENABLE_LEASEFILE
 static int
 lease_file_add(unsigned short eport,
@@ -76,12 +66,12 @@ lease_file_add(unsigned short eport,
 
 	fd = fopen( lease_file, "a");
 	if (fd==NULL) {
-		syslog(LOG_ERR, "could not open lease file: %s", lease_file);
+//		syslog(LOG_ERR, "could not open lease file: %s", lease_file);
 		return -1;
 	}
 
 	/* convert our time to unix time
-	 * if LEASEFILE_USE_REMAINING_TIME is defined, only the remaining time is stored */
+     * if LEASEFILE_USE_REMAINING_TIME is defined, only the remaining time is stored */
 	if (timestamp != 0) {
 		timestamp -= upnp_time();
 #ifndef LEASEFILE_USE_REMAINING_TIME
@@ -89,9 +79,16 @@ lease_file_add(unsigned short eport,
 #endif
 	}
 
-	fprintf(fd, "%s:%hu:%s:%hu:%u:%s\n",
-	        ((proto==IPPROTO_TCP)?"TCP":"UDP"), eport, iaddr, iport,
-	        timestamp, desc);
+	fprintf(fd, "%s:%hu:%s:%hu:%u:",
+	        proto_itoa(proto), eport, iaddr, iport,
+	        timestamp);
+	while(*desc) {
+		/* skip non-printable characters, including CR and LF */
+		if (*desc >= ' ')
+			fputc(*desc, fd);
+		desc++;
+	}
+	fputc('\n', fd);
 	fclose(fd);
 
 	return 0;
@@ -122,7 +119,7 @@ lease_file_remove(unsigned short eport, int proto)
 		return 0;
 	}
 
-	snprintf( str, sizeof(str), "%s:%u", ((proto==IPPROTO_TCP)?"TCP":"UDP"), eport);
+	snprintf( str, sizeof(str), "%s:%u", proto_itoa(proto), eport);
 	str_size = strlen(str);
 
 	tmp = mkstemp(tmpfilename);
@@ -149,7 +146,12 @@ lease_file_remove(unsigned short eport, int proto)
 		syslog(LOG_ERR, "could not rename temporary lease file to %s", lease_file);
 		remove(tmpfilename);
 	}
-
+#ifdef ASUSWRT
+	char cmd[1024] = {0};
+	snprintf(cmd, sizeof(cmd), "aupnpc-ipc -D -p %s -e %d", proto == IPPROTO_TCP? "TCP": "UDP", eport);
+	syslog(LOG_DEBUG, "send request to aupnpc.");
+	system(cmd);
+#endif
 	return 0;
 
 }
@@ -157,7 +159,7 @@ lease_file_remove(unsigned short eport, int proto)
 /* reload_from_lease_file()
  * read lease_file and add the rules contained
  */
-int reload_from_lease_file()
+int reload_from_lease_file(void)
 {
 	FILE * fd;
 	char * p;
@@ -172,13 +174,13 @@ int reload_from_lease_file()
 #ifndef LEASEFILE_USE_REMAINING_TIME
 	time_t current_unix_time;
 #endif
-	char line[128];
+	char line[320];
 	int r;
 
 	if(!lease_file) return -1;
 	fd = fopen( lease_file, "r");
 	if (fd==NULL) {
-		syslog(LOG_DEBUG, "could not open lease file: %s", lease_file);
+//		syslog(LOG_ERR, "could not open lease file: %s", lease_file);
 		return -1;
 	}
 	if(unlink(lease_file) < 0) {
@@ -241,7 +243,8 @@ int reload_from_lease_file()
 			timestamp += current_time;	/* convert to our time */
 #else
 			if(timestamp <= (unsigned int)current_unix_time) {
-				syslog(LOG_NOTICE, "already expired lease in lease file");
+				syslog(LOG_NOTICE, "already expired lease in lease file (%hu=>%s:%hu %s)",
+				       eport, iaddr, iport, proto);
 				continue;
 			} else {
 				leaseduration = timestamp - current_unix_time;
@@ -294,12 +297,13 @@ void lease_file_rewrite(void)
 #endif
 
 /* upnp_redirect()
- * calls OS/fw dependant implementation of the redirection.
+ * calls OS/fw dependent implementation of the redirection.
  * protocol should be the string "TCP" or "UDP"
  * returns: 0 on success
  *          -1 failed to redirect
  *          -2 already redirected
  *          -3 permission check failed
+ *          -4 already redirected (other mechanism)
  */
 int
 upnp_redirect(const char * rhost, unsigned short eport,
@@ -309,6 +313,7 @@ upnp_redirect(const char * rhost, unsigned short eport,
 {
 	int proto, r;
 	char iaddr_old[32];
+	char rhost_old[32];
 	unsigned short iport_old;
 	struct in_addr address;
 	unsigned int timestamp;
@@ -320,50 +325,112 @@ upnp_redirect(const char * rhost, unsigned short eport,
 	}
 
 	if(!check_upnp_rule_against_permissions(upnppermlist, num_upnpperm,
-	                                        eport, address, iport)) {
+	                                        eport, address, iport, desc)) {
 		syslog(LOG_INFO, "redirection permission check failed for "
-		                 "%hu->%s:%hu %s", eport, iaddr, iport, protocol);
+		                 "%hu->%s:%hu %s %s", eport, iaddr, iport, protocol, desc);
 		return -3;
 	}
+
+	if (desc == NULL)
+		desc = "";	/* assume empty description */
+
+	/* IGDv1 (WANIPConnection:1 Service Template Version 1.01 / Nov 12, 2001)
+	 * - 2.2.20.PortMappingDescription :
+	 *  Overwriting Previous / Existing Port Mappings:
+	 * If the RemoteHost, ExternalPort, PortMappingProtocol and InternalClient
+	 * are exactly the same as an existing mapping, the existing mapping values
+	 * for InternalPort, PortMappingDescription, PortMappingEnabled and
+	 * PortMappingLeaseDuration are overwritten.
+	 *  Rejecting a New Port Mapping:
+	 * In cases where the RemoteHost, ExternalPort and PortMappingProtocol
+	 * are the same as an existing mapping, but the InternalClient is
+	 * different, the action is rejected with an appropriate error.
+	 *  Add or Reject New Port Mapping behavior based on vendor implementation:
+	 * In cases where the ExternalPort, PortMappingProtocol and InternalClient
+	 * are the same, but RemoteHost is different, the vendor can choose to
+	 * support both mappings simultaneously, or reject the second mapping
+	 * with an appropriate error.
+	 *
+	 * - 2.4.16.AddPortMapping
+	 * This action creates a new port mapping or overwrites an existing
+	 * mapping with the same internal client. If the ExternalPort and
+	 * PortMappingProtocol pair is already mapped to another internal client,
+	 * an error is returned.
+	 *
+	 * IGDv2 (WANIPConnection:2 Service Standardized DCP (SDCP) Sep 10, 2010)
+	 * Protocol ExternalPort RemoteHost InternalClient Result
+	 *     =         =           ≠           ≠         Failure
+	 *     =         =           ≠           =         Failure or success
+	 *                                                 (vendor specific)
+	 *     =         =           =           ≠         Failure
+	 *     =         =           =           =         Success (overwrite)
+	 */
+	rhost_old[0] = '\0';
 	r = get_redirect_rule(ext_if_name, eport, proto,
 	                      iaddr_old, sizeof(iaddr_old), &iport_old, 0, 0,
-	                      0, 0,
+	                      rhost_old, sizeof(rhost_old),
 	                      &timestamp, 0, 0);
 	if(r == 0) {
-		/* if existing redirect rule matches redirect request return success
-		 * xbox 360 does not keep track of the port it redirects and will
-		 * redirect another port when receiving ConflictInMappingEntry */
-		if(strcmp(iaddr, iaddr_old)==0 && iport==iport_old) {
-			/* redirection already existing */
-			syslog(LOG_INFO, "port %hu %s already redirected to %s:%hu, replacing",
-			       eport, (proto==IPPROTO_TCP)?"tcp":"udp", iaddr_old, iport_old);
-			/* remove and then add again */
-			if(_upnp_delete_redir(eport, proto) < 0) {
-				syslog(LOG_ERR, "failed to remove port mapping");
-			} else
-				goto redirect;
+		if(strcmp(iaddr, iaddr_old)==0 &&
+		   ((rhost == NULL && rhost_old[0]=='\0') ||
+		    (rhost && (strcmp(rhost, "*") == 0) && rhost_old[0]=='\0') ||
+		    (rhost && (strcmp(rhost, rhost_old) == 0)))) {
+			syslog(LOG_INFO, "updating existing port mapping %hu %s (rhost '%s') => %s:%hu",
+				eport, protocol, rhost_old, iaddr_old, iport_old);
+			timestamp = (leaseduration > 0) ? upnp_time() + leaseduration : 0;
+			if(iport != iport_old) {
+				r = update_portmapping(ext_if_name, eport, proto, iport, desc, timestamp);
+			} else {
+				r = update_portmapping_desc_timestamp(ext_if_name, eport, proto, desc, timestamp);
+			}
+#ifdef ENABLE_LEASEFILE
+			if(r == 0) {
+				lease_file_remove(eport, proto);
+				lease_file_add(eport, iaddr, iport, proto, desc, timestamp);
+			}
+#endif /* ENABLE_LEASEFILE */
+#ifdef ASUSWRT
+			if(r == 0)
+			{
+				char cmd[1024] = {0};
+				snprintf(cmd, sizeof(cmd), "aupnpc-ipc -A -p %s -e %d", proto == IPPROTO_TCP? "TCP": "UDP", eport);
+				if(rhost && rhost[0] != '\0')
+					snprintf(cmd + strlen(cmd), sizeof(cmd) - strlen(cmd), " -s %s", rhost);	
+				if(timestamp > 0)
+				{
+					unsigned int lease = timestamp;
+					if (lease != 0)
+					{
+						lease -= upnp_time();
+#ifndef LEASEFILE_USE_REMAINING_TIME
+						lease += time(NULL);
+#endif
+					}
+					snprintf(cmd + strlen(cmd), sizeof(cmd) - strlen(cmd), " -t %u", lease);	
+				}
+				syslog(LOG_DEBUG, "send request to aupnpc.");
+				system(cmd);
+			}
+#endif
+			return r;
 		} else {
-
-			syslog(LOG_INFO, "port %hu protocol %s already redirected to %s:%hu",
-				eport, protocol, iaddr_old, iport_old);
+			syslog(LOG_INFO, "port %hu %s (rhost '%s') already redirected to %s:%hu",
+				eport, protocol, rhost_old, iaddr_old, iport_old);
 			return -2;
 		}
 #ifdef CHECK_PORTINUSE
 	} else if (port_in_use(ext_if_name, eport, proto, iaddr, iport) > 0) {
 		syslog(LOG_INFO, "port %hu protocol %s already in use",
 		       eport, protocol);
-		return -2;
+		return -4;
 #endif /* CHECK_PORTINUSE */
 	} else {
-redirect:
 		timestamp = (leaseduration > 0) ? upnp_time() + leaseduration : 0;
 		syslog(LOG_INFO, "redirecting port %hu to %s:%hu protocol %s for: %s",
 			eport, iaddr, iport, protocol, desc);
 		return upnp_redirect_internal(rhost, eport, iaddr, iport, proto,
 		                              desc, timestamp);
 	}
-
-	return 0;
 }
 
 int
@@ -374,6 +441,8 @@ upnp_redirect_internal(const char * rhost, unsigned short eport,
 {
 	/*syslog(LOG_INFO, "redirecting port %hu to %s:%hu protocol %s for: %s",
 		eport, iaddr, iport, protocol, desc);			*/
+	if(disable_port_forwarding)
+		return -1;
 	if(add_redirect_rule2(ext_if_name, rhost, eport, iaddr, iport, proto,
 	                      desc, timestamp) < 0) {
 		return -1;
@@ -381,6 +450,26 @@ upnp_redirect_internal(const char * rhost, unsigned short eport,
 
 #ifdef ENABLE_LEASEFILE
 	lease_file_add( eport, iaddr, iport, proto, desc, timestamp);
+#endif
+#ifdef ASUSWRT
+	char cmd[1024] = {0};
+	snprintf(cmd, sizeof(cmd), "aupnpc-ipc -A -p %s -e %d", proto == IPPROTO_TCP? "TCP": "UDP", eport);
+	if(rhost && rhost[0] != '\0')
+		snprintf(cmd + strlen(cmd), sizeof(cmd) - strlen(cmd), " -s %s", rhost);	
+	if(timestamp > 0)
+	{
+		unsigned int lease = timestamp;
+		if (lease != 0)
+		{
+			lease -= upnp_time();
+#ifndef LEASEFILE_USE_REMAINING_TIME
+			lease += time(NULL);
+#endif
+		}
+		snprintf(cmd + strlen(cmd), sizeof(cmd) - strlen(cmd), " -t %u", lease);	
+	}
+	syslog(LOG_DEBUG, "send request to aupnpc.");
+	system(cmd);
 #endif
 /*	syslog(LOG_INFO, "creating pass rule to %s:%hu protocol %s for: %s",
 		iaddr, iport, protocol, desc);*/
@@ -405,7 +494,7 @@ upnp_redirect_internal(const char * rhost, unsigned short eport,
 
 
 
-/* Firewall independant code which call the FW dependant code. */
+/* Firewall independent code which call the FW dependent code. */
 int
 upnp_get_redirection_infos(unsigned short eport, const char * protocol,
                            unsigned short * iport,
@@ -467,6 +556,10 @@ upnp_get_redirection_infos_by_index(int index,
 		                 : 0;
 		if(proto == IPPROTO_TCP)
 			memcpy(protocol, "TCP", 4);
+#ifdef IPPROTO_UDPLITE
+		else if(proto == IPPROTO_UDPLITE)
+			memcpy(protocol, "UDPLITE", 8);
+#endif /* IPPROTO_UDPLITE */
 		else
 			memcpy(protocol, "UDP", 4);
 		return 0;
@@ -503,14 +596,16 @@ upnp_delete_redirection(unsigned short eport, const char * protocol)
 	return _upnp_delete_redir(eport, proto_atoi(protocol));
 }
 
-/* upnp_get_portmapping_number_of_entries()
- * TODO: improve this code. */
+/* upnp_get_portmapping_number_of_entries() */
 int
-upnp_get_portmapping_number_of_entries()
+upnp_get_portmapping_number_of_entries(void)
 {
+#if defined(USE_PF) || defined(USE_NFTABLES)
+	return get_redirect_rule_count(ext_if_name);
+#else
 	int n = 0, r = 0;
 	unsigned short eport, iport;
-	char protocol[4], iaddr[32], desc[64], rhost[32];
+	char protocol[8], iaddr[32], desc[64], rhost[32];
 	unsigned int leaseduration;
 	do {
 		protocol[0] = '\0'; iaddr[0] = '\0'; desc[0] = '\0';
@@ -522,6 +617,7 @@ upnp_get_portmapping_number_of_entries()
 		n++;
 	} while(r==0);
 	return (n-1);
+#endif
 }
 
 /* functions used to remove unused rules
@@ -600,8 +696,8 @@ get_upnp_rules_state_list(int max_rules_number_target)
 	{
 		if(tmp->to_remove)
 		{
-			syslog(LOG_DEBUG, "remove port mapping %hu %s because it has expired",
-			       tmp->eport, (tmp->proto==IPPROTO_TCP)?"TCP":"UDP");
+			syslog(LOG_NOTICE, "remove port mapping %hu %s because it has expired",
+			       tmp->eport, proto_itoa(tmp->proto));
 			_upnp_delete_redir(tmp->eport, tmp->proto);
 			*p = tmp->next;
 			free(tmp);
@@ -642,8 +738,12 @@ remove_unused_rules(struct rule_state * list)
 		{
 			if(packets == list->packets && bytes == list->bytes)
 			{
-				if(_upnp_delete_redir(list->eport, list->proto) >= 0)
-					n++;
+				syslog(LOG_DEBUG, "removing unused mapping %hu %s : still "
+				       "%" PRIu64 "packets %" PRIu64 "bytes",
+				       list->eport, proto_itoa(list->proto),
+				       packets, bytes);
+				_upnp_delete_redir(list->eport, list->proto);
+				n++;
 			}
 		}
 		tmp = list;
@@ -651,7 +751,7 @@ remove_unused_rules(struct rule_state * list)
 		free(tmp);
 	}
 	if(n>0)
-		syslog(LOG_DEBUG, "removed %d unused rules", n);
+		syslog(LOG_NOTICE, "removed %d unused rules", n);
 }
 
 /* upnp_get_portmappings_in_range()
@@ -698,11 +798,10 @@ write_ruleset_details(int s)
 		             "%2d %s %s:%hu->%s:%hu "
 		             "'%s' %u %" PRIu64 " %" PRIu64 "\n",
 		             /*"'%s' %llu %llu\n",*/
-		             i, proto==IPPROTO_TCP?"TCP":"UDP", rhost,
+		             i, proto_itoa(proto), rhost,
 		             eport, iaddr, iport, desc, timestamp, packets, bytes);
 		write(s, buffer, n);
 		i++;
 	}
 }
 #endif
-
