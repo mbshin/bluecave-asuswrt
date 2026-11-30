@@ -5682,6 +5682,7 @@ curl/Makefile: curl/configure
 		--disable-doh --disable-netrc --disable-dnsshuffle \
 		--disable-progress-meter --without-zlib --without-libpsl \
 		--without-brotli --without-zstd --without-libidn2 --without-nghttp2 \
+		--disable-mqtt --disable-ipfs --disable-websockets \
 		--with-ssl=$(STAGEDIR)/usr --with-ca-fallback \
 		--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt \
 		CFLAGS="-Os -Wall -ffunction-sections -fdata-sections" \
