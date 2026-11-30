@@ -5182,7 +5182,7 @@ libcap-ng/configure:
 
 libcap-ng: libcap-ng/configure
 	@$(SEP)
-	$(MAKE) -C $@
+	$(MAKE) -C $@/src
 
 libcap-ng-clean:
 	-$(MAKE) -C libcap-ng clean
@@ -5200,7 +5200,7 @@ openvpn: shared openssl $(if $(filter y,$(RTCONFIG_OPENSSL35)),openssl10-compat)
 	$(MAKE) $(PARALLEL_BUILD) -C $@
 
 openvpn/Makefile:
-	( cd openvpn ; ./autogen.sh ; \
+	( cd openvpn ; [ -x configure ] || ./autogen.sh ; \
 		OPENSSL_CFLAGS="-I$(TOP)/openssl/include" \
 		OPENSSL_LIBS="-L$(TOP)/openssl/ -lssl -lcrypto" \
 		LIBPAM_CFLAGS="-I$(TOP)/openpam/include" \
