@@ -5,7 +5,7 @@
  *             packet encryption, packet authentication, and
  *             packet compression.
  *
- *  Copyright (C) 2002-2018 OpenVPN Inc <sales@openvpn.net>
+ *  Copyright (C) 2002-2026 OpenVPN Inc <sales@openvpn.net>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License version 2
@@ -17,20 +17,16 @@
  *  GNU General Public License for more details.
  *
  *  You should have received a copy of the GNU General Public License along
- *  with this program; if not, write to the Free Software Foundation, Inc.,
- *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ *  with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
-#elif defined(_MSC_VER)
-#include "config-msvc.h"
 #endif
 
 #include "syshead.h"
 
 #include "status.h"
-#include "perf.h"
 #include "misc.h"
 #include "fdmisc.h"
 
@@ -51,7 +47,7 @@ print_status_mode(unsigned int flags)
         case STATUS_OUTPUT_READ:
             return "READ";
 
-        case STATUS_OUTPUT_READ|STATUS_OUTPUT_WRITE:
+        case STATUS_OUTPUT_READ | STATUS_OUTPUT_WRITE:
             return "READ/WRITE";
 
         default:
@@ -60,11 +56,8 @@ print_status_mode(unsigned int flags)
 }
 
 struct status_output *
-status_open(const char *filename,
-            const int refresh_freq,
-            const int msglevel,
-            const struct virtual_output *vout,
-            const unsigned int flags)
+status_open(const char *filename, const int refresh_freq, const int msglevel,
+            const struct virtual_output *vout, const unsigned int flags)
 {
     struct status_output *so = NULL;
     if (filename || msglevel >= 0 || vout)
@@ -81,21 +74,16 @@ status_open(const char *filename,
             switch (so->flags)
             {
                 case STATUS_OUTPUT_WRITE:
-                    so->fd = platform_open(filename,
-                                           O_CREAT | O_TRUNC | O_WRONLY,
-                                           S_IRUSR | S_IWUSR);
+                    so->fd =
+                        platform_open(filename, O_CREAT | O_TRUNC | O_WRONLY, S_IRUSR | S_IWUSR);
                     break;
 
                 case STATUS_OUTPUT_READ:
-                    so->fd = platform_open(filename,
-                                           O_RDONLY,
-                                           S_IRUSR | S_IWUSR);
+                    so->fd = platform_open(filename, O_RDONLY, S_IRUSR | S_IWUSR);
                     break;
 
-                case STATUS_OUTPUT_READ|STATUS_OUTPUT_WRITE:
-                    so->fd = platform_open(filename,
-                                           O_CREAT | O_RDWR,
-                                           S_IRUSR | S_IWUSR);
+                case STATUS_OUTPUT_READ | STATUS_OUTPUT_WRITE:
+                    so->fd = platform_open(filename, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
                     break;
 
                 default:
@@ -146,19 +134,6 @@ status_trigger(struct status_output *so)
     }
 }
 
-bool
-status_trigger_tv(struct status_output *so, struct timeval *tv)
-{
-    if (so)
-    {
-        return event_timeout_trigger(&so->et, tv, ETT_DEFAULT);
-    }
-    else
-    {
-        return false;
-    }
-}
-
 void
 status_reset(struct status_output *so)
 {
@@ -183,10 +158,10 @@ status_flush(struct status_output *so)
         }
 #elif defined(HAVE_CHSIZE)
         {
-            const long off = (long) lseek(so->fd, (off_t)0, SEEK_CUR);
+            const long off = (long)lseek(so->fd, (off_t)0, SEEK_CUR);
             chsize(so->fd, off);
         }
-#else  /* if defined(HAVE_FTRUNCATE) */
+#else /* if defined(HAVE_FTRUNCATE) */
 #warning both ftruncate and chsize functions appear to be missing from this OS
 #endif
 
@@ -216,10 +191,8 @@ status_close(struct status_output *so)
                 ret = false;
             }
         }
-        if (so->filename)
-        {
-            free(so->filename);
-        }
+        free(so->filename);
+
         if (buf_defined(&so->read_buf))
         {
             free_buf(&so->read_buf);
@@ -240,7 +213,7 @@ status_printf(struct status_output *so, const char *format, ...)
 {
     if (so && (so->flags & STATUS_OUTPUT_WRITE))
     {
-        char buf[STATUS_PRINTF_MAXLEN+2]; /* leave extra bytes for CR, LF */
+        char buf[STATUS_PRINTF_MAXLEN + 2]; /* leave extra bytes for CR, LF */
         va_list arglist;
         int stat;
 
@@ -256,17 +229,16 @@ status_printf(struct status_output *so, const char *format, ...)
 
         if (so->msglevel >= 0 && !so->errors)
         {
-            msg(so->msglevel, "%s", buf);
+            msg((msglvl_t)so->msglevel, "%s", buf);
         }
 
         if (so->fd >= 0 && !so->errors)
         {
-            int len;
             strcat(buf, "\n");
-            len = strlen(buf);
+            size_t len = strlen(buf);
             if (len > 0)
             {
-                if (write(so->fd, buf, len) != len)
+                if (write(so->fd, buf, (unsigned int)len) != len)
                 {
                     so->errors = true;
                 }
@@ -297,16 +269,14 @@ status_read(struct status_output *so, struct buffer *buf)
             /* read more of file into buffer */
             if (c == -1)
             {
-                int len;
-
                 ASSERT(buf_init(&so->read_buf, 0));
-                len = read(so->fd, BPTR(&so->read_buf), BCAP(&so->read_buf));
+                ssize_t len = read(so->fd, BPTR(&so->read_buf), BCAP(&so->read_buf));
                 if (len <= 0)
                 {
                     break;
                 }
 
-                ASSERT(buf_inc_len(&so->read_buf, len));
+                ASSERT(buf_inc_len(&so->read_buf, (int)len));
                 continue;
             }
 
@@ -322,7 +292,7 @@ status_read(struct status_output *so, struct buffer *buf)
                 break;
             }
 
-            buf_write_u8(buf, c);
+            buf_write_u8(buf, (uint8_t)c);
         }
 
         buf_null_terminate(buf);
@@ -336,37 +306,66 @@ status_read(struct status_output *so, struct buffer *buf)
 #define ERRNO_SSL                4
 #define ERRNO_AUTH               6
 #define ERRNO_NET_CONN           8
+#define ST_RUNNING		2
+#define ERRNO_CONF		7
 void update_nvram_status(int event)
 {
 	char cmd[128] = {0};
 	char name[16] = {0};
 	char *p = NULL;
+	int is_client = 0;
+	static int last_state = 1;
 
 	prctl(PR_GET_NAME, name);	//e.g. vpnserverX or vpnclientX
 
-	if(strstr(name, "server"))
-		return;
-
 	p = name + 3;
+
+	if (!strncmp(p, "client", 6))
+		is_client = 1;
 
 	switch(event) {
 	case EVENT_AUTH_FAILED:
-		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, ERRNO_AUTH);
-		system(cmd);
-		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_ERROR);
-		system(cmd);
+		if (is_client && last_state != ST_ERROR) {
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, ERRNO_AUTH);
+			system(cmd);
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_ERROR);
+			system(cmd);
+			last_state = ST_ERROR;
+		}
 		break;
 	case EVENT_TLS_ERROR:
-		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, ERRNO_SSL);
-		system(cmd);
-		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_ERROR);
-		system(cmd);
+		if (is_client && last_state != ST_ERROR) {
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, ERRNO_SSL);
+			system(cmd);
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_ERROR);
+			system(cmd);
+			last_state = ST_ERROR;
+		}
 		break;
 	case EVENT_NET_CONN:
-		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, ERRNO_NET_CONN);
+		if (is_client && last_state != ST_ERROR) {
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, ERRNO_NET_CONN);
+			system(cmd);
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_ERROR);
+			system(cmd);
+			last_state = ST_ERROR;
+		}
+		break;
+	case EVENT_CONF_ERROR:
+		if (last_state != ST_ERROR) {
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, ERRNO_CONF);
+			system(cmd);
+			snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_ERROR);
+			system(cmd);
+			last_state = ST_ERROR;
+		}
+		break;
+	case 0:
+		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_errno=%d", p, 0);
 		system(cmd);
-		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_ERROR);
+		snprintf(cmd, sizeof(cmd), "nvram set vpn_%s_state=%d", p, ST_RUNNING);
 		system(cmd);
+		last_state = ST_RUNNING;
 		break;
 	default:
 		break;

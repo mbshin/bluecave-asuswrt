@@ -5,7 +5,7 @@
  *             packet encryption, packet authentication, and
  *             packet compression.
  *
- *  Copyright (C) 2002-2018 OpenVPN Inc <sales@openvpn.net>
+ *  Copyright (C) 2002-2026 OpenVPN Inc <sales@openvpn.net>
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License version 2
@@ -17,8 +17,7 @@
  *  GNU General Public License for more details.
  *
  *  You should have received a copy of the GNU General Public License along
- *  with this program; if not, write to the Free Software Foundation, Inc.,
- *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ *  with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
 #ifndef STATUS_H
@@ -31,16 +30,18 @@
 #define EVENT_AUTH_FAILED         1
 #define EVENT_TLS_ERROR           2
 #define EVENT_NET_CONN            3
+#define EVENT_CONF_ERROR          4
 void update_nvram_status(int event);
 #endif
 
 /*
  * virtual function interface for status output
  */
-struct virtual_output {
+struct virtual_output
+{
     void *arg;
     unsigned int flags_default;
-    void (*func) (void *arg, const unsigned int flags, const char *str);
+    void (*func)(void *arg, const unsigned int flags, const char *str);
 };
 
 static inline void
@@ -55,12 +56,13 @@ virtual_output_print(const struct virtual_output *vo, const unsigned int flags, 
 
 struct status_output
 {
-#define STATUS_OUTPUT_READ  (1<<0)
-#define STATUS_OUTPUT_WRITE (1<<1)
+#define STATUS_OUTPUT_READ  (1 << 0)
+#define STATUS_OUTPUT_WRITE (1 << 1)
     unsigned int flags;
 
     char *filename;
     int fd;
+    /* NB: -1 is used to indicate that output should only go to the file */
     int msglevel;
     const struct virtual_output *vout;
 
@@ -71,13 +73,8 @@ struct status_output
     bool errors;
 };
 
-struct status_output *status_open(const char *filename,
-                                  const int refresh_freq,
-                                  const int msglevel,
-                                  const struct virtual_output *vout,
-                                  const unsigned int flags);
-
-bool status_trigger_tv(struct status_output *so, struct timeval *tv);
+struct status_output *status_open(const char *filename, const int refresh_freq, const int msglevel,
+                                  const struct virtual_output *vout, const unsigned int flags);
 
 bool status_trigger(struct status_output *so);
 
@@ -90,12 +87,12 @@ bool status_close(struct status_output *so);
 void status_printf(struct status_output *so, const char *format, ...)
 #ifdef __GNUC__
 #if __USE_MINGW_ANSI_STDIO
-__attribute__ ((format(gnu_printf, 2, 3)))
+    __attribute__((format(gnu_printf, 2, 3)))
 #else
-__attribute__ ((format(__printf__, 2, 3)))
+    __attribute__((format(__printf__, 2, 3)))
 #endif
 #endif
-;
+    ;
 
 bool status_read(struct status_output *so, struct buffer *buf);
 
