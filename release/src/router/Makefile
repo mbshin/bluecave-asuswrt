@@ -3164,9 +3164,9 @@ miniupnpd: $(IPTABLES) e2fsprogs miniupnpd/config.h
 	PKG_CONFIG=false ARCH=$(PLATFORM_ARCH) \
 	$(MAKE) $(PARALLEL_BUILD) -C $@ -f Makefile \
 		IPTABLESPATH=$(TOP)/$(IPTABLES) \
-		EXTRACFLAGS="-Os $(EXTRACFLAGS) -idirafter$(KERNEL_HEADER_DIR) -ffunction-sections -fdata-sections -I$(TOP)/e2fsprogs/lib -fno-stack-protector" \
+		EXTRACFLAGS="-Os $(EXTRACFLAGS) -idirafter$(KERNEL_HEADER_DIR) -ffunction-sections -fdata-sections -I$(TOP)/e2fsprogs/lib -fstack-protector-strong" \
 		LDFLAGS="$(EXTRALDFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -L$(IPTC_LIBDIR) -L$(TOP)/e2fsprogs/lib" \
-		LDLIBS="-Wl,--as-needed -luuid -lrt $(IPTC_LIBS)"
+		LDLIBS="-Wl,--as-needed -luuid -lrt $(IPTC_LIBS) -lssp"
 
 miniupnpd-clean:
 	-@$(MAKE) -C miniupnpd -f Makefile clean
