@@ -435,13 +435,13 @@ static int get_next_block(bunzip_data *bd)
 			   symbols, but a run of length 0 doesn't mean anything in this
 			   context).  Thus space is saved. */
 			runCnt += (runPos << nextSym); /* +runPos if RUNA; +2*runPos if RUNB */
-//The 32-bit overflow of runCnt wasn't yet seen, but probably can happen.
-//This would be the fix (catches too large count way before it can overflow):
-//			if (runCnt > bd->dbufSize) {
-//				dbg("runCnt:%u > dbufSize:%u RETVAL_DATA_ERROR",
-//						runCnt, bd->dbufSize);
-//				return RETVAL_DATA_ERROR;
-//			}
+			/* Catch a too large count long before runCnt can wrap
+			 * (the later dbufCount + runCnt check could be bypassed by a wrap). */
+			if (runCnt > bd->dbufSize) {
+				dbg("runCnt:%u > dbufSize:%u RETVAL_DATA_ERROR",
+						runCnt, bd->dbufSize);
+				return RETVAL_DATA_ERROR;
+			}
 			if (runPos < bd->dbufSize) runPos <<= 1;
 			goto end_of_huffman_loop;
 		}
@@ -452,7 +452,7 @@ static int get_next_block(bunzip_data *bd)
 		   literal used is the one at the head of the mtfSymbol array.) */
 		if (runPos != 0) {
 			uint8_t tmp_byte;
-			if (dbufCount + runCnt > bd->dbufSize) {
+			if (runCnt > bd->dbufSize - dbufCount) {
 				dbg("dbufCount:%u+runCnt:%u %u > dbufSize:%u RETVAL_DATA_ERROR",
 						dbufCount, runCnt, dbufCount + runCnt, bd->dbufSize);
 				return RETVAL_DATA_ERROR;
