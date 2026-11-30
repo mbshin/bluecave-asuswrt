@@ -5176,7 +5176,8 @@ libcap-ng/configure:
 	CFLAGS="-Os -ffunction-sections -fdata-sections $(EXTRACFLAGS)" \
 		LDFLAGS="-ffunction-sections -fdata-sections -Wl,--gc-sections $(EXTRALDFLAGS)" \
 		$(CONFIGURE) --prefix=/usr --bindir=/usr/sbin --libdir=/usr/lib \
-			--disable-static --without-python --without-python3
+			--disable-static --without-python --without-python3 \
+			ac_cv_header_sys_xattr_h=no ac_cv_header_attr_xattr_h=no
 	touch $@
 
 libcap-ng: libcap-ng/configure
