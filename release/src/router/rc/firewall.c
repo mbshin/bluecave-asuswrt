@@ -6129,6 +6129,10 @@ int start_firewall(int wanunit, int lanunit)
 	run_le_fw_script();
 #endif
 
+#ifdef RTCONFIG_WIREGUARD
+	wireguard_firewall();
+#endif
+
 	/* Assuming wan interface doesn't change */
 	reload_upnp();
 

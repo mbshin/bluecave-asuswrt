@@ -2759,6 +2759,10 @@ define RouterOptions
 	sed -i "/RTCONFIG_SMARTDNS/d" $(1); \
 	echo "RTCONFIG_SMARTDNS=y" >>$(1); \
 	fi; \
+	if [ "$(WIREGUARD)" = "y" ]; then \
+	sed -i "/RTCONFIG_WIREGUARD/d" $(1); \
+	echo "RTCONFIG_WIREGUARD=y" >>$(1); \
+	fi; \
 	if [ "$(SWRT)" = "y" ]; then \
 	sed -i "/RTCONFIG_SWRT\>/d" $(1); \
 	echo "RTCONFIG_SWRT=y" >>$(1); \
