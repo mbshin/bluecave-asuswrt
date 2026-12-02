@@ -12909,6 +12909,11 @@ check_ddr_done:
 //		regen_passwd_files(); /* Must be called before regen_cifs_config_file(). */
 //		regen_cifs_config_file();
 	}
+	else if (strcmp(script, "conntrack") == 0)
+	{
+		setup_conntrack();
+		setup_udp_timeout(TRUE);
+	}
 	else if (strcmp(script, "time") == 0)
 	{
 		if(action & RC_SERVICE_STOP) {
