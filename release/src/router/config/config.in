@@ -1854,6 +1854,10 @@ config RTCONFIG_SMARTDNS
 	bool "smart dns"
 	default n
 
+config RTCONFIG_DNSFILTER
+	bool "DNSFilter (Merlin)"
+	default n
+
 config RTCONFIG_SWRT
 	bool "RTCONFIG_SWRT"
 	default n
