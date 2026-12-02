@@ -924,6 +924,12 @@ extern void ip2class(char *lan_ip, char *netmask, char *buf);
 extern void set_cap_apmode_filter(void);
 #endif
 extern void write_extra_filter(FILE *fp);
+#ifdef RTCONFIG_WIREGUARD
+/* wireguard.c */
+extern void start_wireguard(void);
+extern void stop_wireguard(void);
+extern void wireguard_firewall(void);
+#endif
 #ifdef RTCONFIG_IPV6
 extern void write_extra_filter6(FILE *fp);
 #endif

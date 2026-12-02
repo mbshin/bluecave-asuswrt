@@ -8285,6 +8285,9 @@ start_services(void)
 #if defined(RTCONFIG_SMARTDNS)
 	start_smartdns();
 #endif
+#ifdef RTCONFIG_WIREGUARD
+	start_wireguard();
+#endif
 	start_dnsmasq();
 #ifdef RTCONFIG_DHCP_OVERRIDE
 	start_detectWAN_arp();
@@ -12654,6 +12657,13 @@ check_ddr_done:
 	{
 		if(action & RC_SERVICE_STOP) stop_smartdns();
 		if(action & RC_SERVICE_START) start_smartdns();
+	}
+#endif
+#ifdef RTCONFIG_WIREGUARD
+	else if (strcmp(script, "wireguard") == 0)
+	{
+		if(action & RC_SERVICE_STOP) stop_wireguard();
+		if(action & RC_SERVICE_START) start_wireguard();
 	}
 #endif
 #ifdef RTCONFIG_DHCP_OVERRIDE
