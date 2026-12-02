@@ -131,6 +131,8 @@ static void wg_add_peer_routes(void)
 		for (tok = strtok_r(p + 1, " ", &save); tok; tok = strtok_r(NULL, " ", &save)) {
 			if (!strchr(tok, '/') || strchr(tok, ':'))
 				continue;	/* IPv4 only */
+			if (!strcmp(strchr(tok, '/'), "/0"))
+				continue;	/* never route the default route into the tunnel */
 			eval("ip", "route", "replace", tok, "dev", WG_IF);
 		}
 	}
@@ -212,6 +214,9 @@ void start_wireguard(void)
 {
 	char port[8];
 
+	/* disabled and never started (the default, e.g. on AiMesh nodes): touch nothing */
+	if (!wg_enabled() && !d_exists("/sys/class/net/" WG_IF))
+		return;
 	stop_wireguard();
 	if (!wg_enabled())
 		return;
