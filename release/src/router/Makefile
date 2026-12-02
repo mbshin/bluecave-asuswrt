@@ -740,6 +740,9 @@ obj-y += others
 ifeq ($(RTCONFIG_SMARTDNS),y)
 obj-y += smartdns
 endif
+ifeq ($(RTCONFIG_WIREGUARD),y)
+obj-y += wireguard-linux-compat wireguard-tools
+endif
 ifeq ($(RTCONFIG_SOFTCENTER),y)
 obj-y += skipdbv2 libev-4.22 softcenter libiconv-1.14
 #obj-y += httpdb mbedtls-2.6.0
@@ -7258,6 +7261,32 @@ httpdb-install: httpdb
 	install -D httpdb/bin/httpdb $(INSTALLDIR)/httpdb/usr/sbin/httpdb
 	$(STRIP) $(INSTALLDIR)/httpdb/usr/sbin/httpdb
 endif
+endif
+
+ifeq ($(RTCONFIG_WIREGUARD),y)
+# out-of-tree module against the vendor kernel (built before $(obj-y))
+WG_KVER := $(patsubst linux-%,%,$(notdir $(LINUXDIR)))
+wireguard-linux-compat:
+	$(MAKE) -C $(LINUXDIR) M=$(TOP)/wireguard-linux-compat ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) CC=$(KERNELCC) LD=$(KERNELLD) modules
+
+wireguard-linux-compat-clean:
+	-$(MAKE) -C $(LINUXDIR) M=$(TOP)/wireguard-linux-compat ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) clean
+
+wireguard-linux-compat-install: wireguard-linux-compat
+	install -D -m 644 wireguard-linux-compat/wireguard.ko $(INSTALLDIR)/wireguard-linux-compat/lib/modules/$(WG_KVER)/kernel/drivers/net/wireguard.ko
+	$(STRIP) --strip-debug -x -R .comment -R .pdr -R .mdebug.abi32 -R .note.gnu.build-id -R .gnu.attributes -R .reginfo $(INSTALLDIR)/wireguard-linux-compat/lib/modules/$(WG_KVER)/kernel/drivers/net/wireguard.ko
+
+# the toolchain's kernel headers predate RTEXT_FILTER_SKIP_STATS (4.x);
+# older kernels ignore unknown IFLA_EXT_MASK bits
+wireguard-tools:
+	CFLAGS="$(CFLAGS) -DRTEXT_FILTER_SKIP_STATS=8" $(MAKE) -C wireguard-tools CC=$(CC) PLATFORM=linux wg
+
+wireguard-tools-clean:
+	-$(MAKE) -C wireguard-tools clean
+
+wireguard-tools-install: wireguard-tools
+	install -D wireguard-tools/wg $(INSTALLDIR)/wireguard-tools/usr/sbin/wg
+	$(STRIP) $(INSTALLDIR)/wireguard-tools/usr/sbin/wg
 endif
 
 ifeq ($(RTCONFIG_SMARTDNS),y)
