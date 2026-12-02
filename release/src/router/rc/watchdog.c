@@ -6041,7 +6041,10 @@ static void auto_firmware_check()
 			stop_rtl_watchdog();
 #endif
 			nvram_set("webs_update_trigger", "watchdog");
+			int prev_flag = nvram_get_int("webs_state_flag");
 			eval("/usr/sbin/webs_update.sh");
+			if (prev_flag != 1 && nvram_get_int("webs_state_flag") == 1)
+				run_custom_script("update-notification", 0, NULL, NULL);
 #if defined(RTL_WTDOG)
 			start_rtl_watchdog();
 #endif

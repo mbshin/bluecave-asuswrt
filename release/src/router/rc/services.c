@@ -760,7 +760,9 @@ void create_passwd(void)
 		fappend(f, "/etc/shadow.chilli-cp");
 #endif
 
+		append_custom_config("shadow", f);
 		fclose(f);
+		run_postconf("shadow", "/etc/shadow");
 	}
 	umask(m);
 	chmod("/etc/shadow", 0600);
@@ -778,6 +780,8 @@ void create_passwd(void)
 			);
 	f_write_string("/etc/passwd", s, 0, 0644);
 	fappend_file("/etc/passwd", "/etc/passwd.custom");
+	fappend_file("/etc/passwd", "/jffs/configs/passwd.add");
+	run_postconf("passwd", "/etc/passwd");
 #ifdef RTCONFIG_OPENVPN
 	append_ovpn_accnt("/etc/passwd", "/etc/passwd.openvpn");
 #endif
@@ -793,6 +797,8 @@ void create_passwd(void)
 		"nobody:*:65534:\n");
 	f_write_string("/etc/gshadow", s, 0, 0644);
 	fappend_file("/etc/gshadow", "/etc/gshadow.custom");
+	fappend_file("/etc/gshadow", "/jffs/configs/gshadow.add");
+	run_postconf("gshadow", "/etc/gshadow");
 
 	f_write_string("/etc/group",
 		"root:x:0:\n"
@@ -805,6 +811,8 @@ void create_passwd(void)
 		"nobody:x:65534:\n",
 		0, 0644);
 	fappend_file("/etc/group", "/etc/group.custom");
+	fappend_file("/etc/group", "/jffs/configs/group.add");
+	run_postconf("group", "/etc/group");
 }
 
 void get_dhcp_pool(char **dhcp_start, char **dhcp_end, char *buffer)
@@ -1239,7 +1247,10 @@ void start_dnsmasq(void)
 		}
 
 #endif
+		append_custom_config("hosts", fp);
 		fclose(fp);
+		use_custom_config("hosts", "/etc/hosts");
+		run_postconf("hosts", "/etc/hosts");
 	} else
 		perror("/etc/hosts");
 
@@ -4009,8 +4020,11 @@ mcpd_conf(void)
 	fprintf(fp, "mld-mcast-snoop-exceptions "
 		"ff05::0001:0003/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff\n");
 
+	append_custom_config("mcpd.conf", fp);
 	if (fp)
 		fclose(fp);
+	use_custom_config("mcpd.conf", conf_file);
+	run_postconf("mcpd", conf_file);
 }
 
 void
@@ -5115,7 +5129,10 @@ void start_upnp(void)
 
 				fappend(f, "/etc/upnp/config.custom");
 				fprintf(f, "\ndeny 0-65535 0.0.0.0/0 0-65535\n");
+				append_custom_config("upnp", f);
 				fclose(f);
+				use_custom_config("upnp", "/etc/upnp/config");
+				run_postconf("upnp", "/etc/upnp/config");
 				xstart("miniupnpd", "-f", "/etc/upnp/config");
 			}
 		}
@@ -5350,6 +5367,7 @@ int generate_mdns_config(void)
 	fprintf(fp, "rlimit-nproc=3\n");
 
 	fclose(fp);
+	run_postconf("avahi-daemon", avahi_config);
 
 	return ret;
 }
@@ -5382,6 +5400,7 @@ int generate_afpd_service_config(void)
 	fprintf(fp, "</service-group>\n");
 
 	fclose(fp);
+	run_postconf("afpd", afpd_service_config);
 
 	return ret;
 }
@@ -5410,6 +5429,7 @@ int generate_adisk_service_config(void)
 	fprintf(fp, "</service-group>\n");
 
 	fclose(fp);
+	run_postconf("adisk", adisk_service_config);
 
 	return ret;
 }
@@ -5446,6 +5466,7 @@ int generate_itune_service_config(void)
 	fprintf(fp, "</service-group>\n");
 
 	fclose(fp);
+	run_postconf("mt-daap", itune_service_config);
 
 	return ret;
 }
@@ -9639,7 +9660,10 @@ int start_quagga(void)
 		fprintf(fp, "password %s\n", zebra_passwd);
 		fprintf(fp, "enable password %s\n", zebra_enpasswd);
 		fprintf(fp, "log file /etc/zebra.log\n");
+		append_custom_config("zebra.conf", fp);
 		fclose(fp);
+		use_custom_config("zebra.conf", "/etc/zebra.conf");
+		run_postconf("zebra", "/etc/zebra.conf");
 		eval("zebra", "-d", "-f", "/etc/zebra.conf");
 	}
 	if ((fp2 = fopen("/etc/ripd.conf", "w"))){
@@ -9662,7 +9686,10 @@ int start_quagga(void)
 #endif
 		fprintf(fp2, "log file /etc/ripd.log\n");
 		fprintf(fp2, "log stdout\n");
+		append_custom_config("ripd.conf", fp2);
 		fclose(fp2);
+		use_custom_config("ripd.conf", "/etc/ripd.conf");
+		run_postconf("ripd", "/etc/ripd.conf");
 		eval("ripd", "-d", "-f", "/etc/ripd.conf");
 	}
 	return 0;
@@ -14996,7 +15023,10 @@ void start_Tor_proxy(void)
 	fprintf(fp, "RunAsDaemon 1\n");
 	fprintf(fp, "DataDirectory /tmp/.tordb\n");
 	fprintf(fp, "AvoidDiskWrites 1\n");
+	append_custom_config("torrc", fp);
 	fclose(fp);
+	use_custom_config("torrc", "/tmp/torrc");
+	run_postconf("torrc", "/tmp/torrc");
 
 	_eval(Tor_argv, NULL, 0, &pid);
 }
