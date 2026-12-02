@@ -377,6 +377,9 @@ ifneq ($(RTCONFIG_WIRELESSREPEATER),y)
 endif
 endif
 
+ifneq ($(RTCONFIG_DNSFILTER),y)
+	rm -f $(INSTALLDIR)/www/DNSFilter.asp
+endif
 ifneq ($(RTCONFIG_YANDEXDNS),y)
 	rm -rf $(INSTALLDIR)/www/YandexDNS.asp
 	rm -rf $(INSTALLDIR)/www/images/New_ui/yandex*.png
