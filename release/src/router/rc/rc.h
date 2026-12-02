@@ -2270,4 +2270,12 @@ extern void GN_WBL_restart();
 #endif
 
 extern void save_sys_time(void);
+
+// dnsfilter.c
+#ifdef RTCONFIG_DNSFILTER
+extern void dnsfilter_settings(FILE *fp, char *lan_ip);
+extern void dnsfilter6_settings(FILE *fp, char *lan_if, char *lan_ip);
+extern void dnsfilter_setup_dnsmasq(FILE *fp);
+extern void dnsfilter_dot_rules(FILE *fp, char *lan_if);
+#endif
 #endif	/* __RC_H__ */

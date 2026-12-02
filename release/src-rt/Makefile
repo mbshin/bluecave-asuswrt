@@ -2763,6 +2763,10 @@ define RouterOptions
 	sed -i "/RTCONFIG_WIREGUARD/d" $(1); \
 	echo "RTCONFIG_WIREGUARD=y" >>$(1); \
 	fi; \
+	if [ "$(DNSFILTER)" = "y" ]; then \
+	sed -i "/RTCONFIG_DNSFILTER/d" $(1); \
+	echo "RTCONFIG_DNSFILTER=y" >>$(1); \
+	fi; \
 	if [ "$(SWRT)" = "y" ]; then \
 	sed -i "/RTCONFIG_SWRT\>/d" $(1); \
 	echo "RTCONFIG_SWRT=y" >>$(1); \

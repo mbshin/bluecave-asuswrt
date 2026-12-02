@@ -9207,6 +9207,9 @@ NO_USB_CAP:
 	add_rc_support("wireguard");
 #endif
 #endif
+#ifdef RTCONFIG_DNSFILTER
+	add_rc_support("dnsfilter");
+#endif
 	return 0;
 }
 

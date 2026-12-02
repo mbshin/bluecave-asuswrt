@@ -329,6 +329,10 @@ OBJS += swrt.o
 ifeq ($(RTCONFIG_WIREGUARD),y)
 OBJS += wireguard.o
 endif
+
+ifeq ($(RTCONFIG_DNSFILTER),y)
+OBJS += dnsfilter.o
+endif
 OBJS += $(if $(wildcard swrtex.c),swrtex.o,prebuild/swrtex.o)
 
 # TODO, speedtest
