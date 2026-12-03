@@ -1,16 +1,21 @@
 /*
  * WireGuard server for bluecave-ng (RTCONFIG_WIREGUARD).
  *
- * No web UI yet: configure it with nvram over SSH, then
- * `service restart_wireguard`.
+ * Configure it in the web UI (VPN -> WireGuard, Advanced_WireGuard.asp) or
+ * with nvram over SSH, then `service restart_wireguard`.
  *
  *   wgs_enable  1 to run the server (default 0)
  *   wgs_addr    server address and tunnel subnet, CIDR (default 10.6.0.1/24)
  *   wgs_port    UDP listen port (default 51820)
  *   wgs_priv    base64 private key; generated on first start when empty
  *   wgs_pub     public key (written by rc; give this to the peers)
+ *   wgs_clients web UI clients, "<name>ip>pubkey>privkey" each. A client
+ *               without a public key gets a key pair generated here; its
+ *               private key stays in nvram so the page can show its config
+ *   wgs_dns, wgs_endpoint  only used by the page for client configs
+ *   wgs_state   1 while the server runs (not saved)
  *
- * Peers go in /jffs/configs/wireguard/wg0.conf in `wg setconf` format
+ * More peers can go in /jffs/configs/wireguard/wg0.conf in `wg setconf` format
  * (only [Peer] sections are needed; it is applied with `wg addconf`):
  *
  *   [Peer]
@@ -24,6 +29,8 @@
  */
 
 #include <stdio.h>
+#include <ctype.h>
+#include <arpa/inet.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -37,6 +44,8 @@
 #define WG_IF		"wg0"
 #define WG_KEYFILE	"/tmp/wg0.key"
 #define WG_PEERS	"/jffs/configs/wireguard/wg0.conf"
+#define WG_CLIENTS	"/tmp/wg0-clients.conf"
+#define WG_CKEYFILE	"/tmp/wg0-client.key"
 
 static int wg_enabled(void)
 {
@@ -112,6 +121,105 @@ static int wg_ensure_keys(void)
 	if (wg_read_cmd(cmd, pub, sizeof(pub)) == 0 && strcmp(pub, nvram_safe_get("wgs_pub")) != 0)
 		nvram_set("wgs_pub", pub);
 	return 0;
+}
+
+static int wg_valid_key(const char *k)
+{
+	int i;
+
+	if (strlen(k) != 44 || k[43] != '=')
+		return 0;
+	for (i = 0; i < 43; i++)
+		if (!isalnum((unsigned char) k[i]) && k[i] != '+' && k[i] != '/')
+			return 0;
+	return 1;
+}
+
+static int wg_valid_ip(const char *ip)
+{
+	struct in_addr a;
+
+	return inet_pton(AF_INET, ip, &a) == 1;
+}
+
+static int wg_genpair(char *priv, char *pub, size_t len)
+{
+	char cmd[64];
+	FILE *fp;
+
+	if (wg_read_cmd("wg genkey", priv, len) != 0 || !wg_valid_key(priv))
+		return -1;
+	umask(077);
+	fp = fopen(WG_CKEYFILE, "w");
+	umask(022);
+	if (!fp)
+		return -1;
+	fprintf(fp, "%s\n", priv);
+	fclose(fp);
+	snprintf(cmd, sizeof(cmd), "wg pubkey < %s", WG_CKEYFILE);
+	wg_read_cmd(cmd, pub, len);
+	unlink(WG_CKEYFILE);
+	return wg_valid_key(pub) ? 0 : -1;
+}
+
+/* wgs_clients -> WG_CLIENTS ([Peer] list), generating missing key pairs */
+static void wg_sync_clients(void)
+{
+	char *list, *out, *next, *ent, *name, *ip, *pub, *priv, *p;
+	char npriv[64], npub[64];
+	size_t outlen, ofs = 0;
+	int n = 0, changed = 0;
+	FILE *fp;
+
+	unlink(WG_CLIENTS);
+	if (!(list = strdup(nvram_safe_get("wgs_clients"))))
+		return;
+	for (p = list; *p; p++)
+		if (*p == '<')
+			n++;
+	outlen = strlen(list) + n * 96 + 1;
+	if (!(out = calloc(1, outlen))) {
+		free(list);
+		return;
+	}
+	fp = fopen(WG_CLIENTS, "w");
+
+	next = list;
+	while ((ent = strsep(&next, "<")) != NULL) {
+		if (!*ent)
+			continue;
+		name = strsep(&ent, ">");
+		ip = strsep(&ent, ">");
+		pub = strsep(&ent, ">");
+		priv = strsep(&ent, ">");
+		if (!ip)
+			continue;
+		if (!pub)
+			pub = "";
+		if (!priv)
+			priv = "";
+		if (!*pub && wg_genpair(npriv, npub, sizeof(npub)) == 0) {
+			pub = npub;
+			priv = npriv;
+			changed = 1;
+		}
+		ofs += snprintf(out + ofs, outlen - ofs, "<%s>%s>%s>%s", name, ip, pub, priv);
+		if (ofs >= outlen)
+			ofs = outlen - 1;
+		if (fp && wg_valid_key(pub) && wg_valid_ip(ip))
+			fprintf(fp, "[Peer]\nPublicKey = %s\nAllowedIPs = %s/32\n\n", pub, ip);
+		else if (*pub || *ip)
+			logmessage("WireGuard", "client %s skipped (bad address or key)", name);
+	}
+	if (fp)
+		fclose(fp);
+	if (changed) {
+		nvram_set("wgs_clients", out);
+		nvram_commit();
+	}
+	memset(npriv, 0, sizeof(npriv));
+	free(out);
+	free(list);
 }
 
 /* route each peer's AllowedIPs via wg0 */
@@ -208,6 +316,8 @@ void stop_wireguard(void)
 	if (d_exists("/sys/class/net/" WG_IF))
 		eval("ip", "link", "del", WG_IF);
 	unlink(WG_KEYFILE);
+	unlink(WG_CLIENTS);
+	nvram_set("wgs_state", "0");
 }
 
 void start_wireguard(void)
@@ -237,6 +347,9 @@ void start_wireguard(void)
 	snprintf(port, sizeof(port), "%d", wg_port());
 	eval("wg", "set", WG_IF, "listen-port", port, "private-key", WG_KEYFILE);
 	unlink(WG_KEYFILE);
+	wg_sync_clients();
+	if (f_exists(WG_CLIENTS))
+		eval("wg", "addconf", WG_IF, WG_CLIENTS);
 	if (f_exists(WG_PEERS))
 		eval("wg", "addconf", WG_IF, WG_PEERS);
 
@@ -244,6 +357,7 @@ void start_wireguard(void)
 	eval("ip", "link", "set", "dev", WG_IF, "mtu", "1420", "up");
 	wg_add_peer_routes();
 	wg_firewall_rules(1);
+	nvram_set("wgs_state", "1");
 
 	logmessage("WireGuard", "server up on %s, UDP port %s", wg_addr(), port);
 }

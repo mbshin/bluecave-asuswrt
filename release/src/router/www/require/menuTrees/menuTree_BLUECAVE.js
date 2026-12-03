@@ -222,6 +222,7 @@ define(function(){
 					{url: "Advanced_VPN_PPTP.asp", tabName: "<#BOP_isp_heart_item#>"},
 					{url: "Advanced_VPN_OpenVPN.asp", tabName: "__INHERIT__"},
 					{url: "Advanced_VPN_IPSec.asp", tabName: "__INHERIT__"},
+					{url: "Advanced_WireGuard.asp", tabName: "WireGuard"},
 					{url: "Advanced_VPNClient_Content.asp", tabName: (vpn_fusion_support) ? "<#VPN_Fusion#>" : "<#vpnc_title#>"},
 					{url: "Advanced_TOR_Content.asp", tabName: "TOR"},
 					{url: "NULL", tabName: "__INHERIT__"}
@@ -502,6 +503,10 @@ define(function(){
 
 				if(!dnsfilter_support){
 					retArray.push("DNSFilter.asp");
+				}
+
+				if(!wireguard_support){
+					retArray.push("Advanced_WireGuard.asp");
 				}
 
 				if(!frs_feedback_support) {		

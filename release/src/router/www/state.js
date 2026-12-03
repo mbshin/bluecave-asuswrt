@@ -565,6 +565,7 @@ var entware_support = isSupport('entware');
 var swrt_fullcone_support = isSupport('swrt_fullcone');
 var smartdns_support = isSupport('smartdns');
 var dnsfilter_support = isSupport('dnsfilter');
+var wireguard_support = isSupport('wireguard');
 var QISWIZARD = "QIS_wizard.htm";
 
 var wl_version = "<% nvram_get("wl_version"); %>";
