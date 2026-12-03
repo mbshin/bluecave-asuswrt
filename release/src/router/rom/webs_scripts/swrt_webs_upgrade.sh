@@ -1,5 +1,18 @@
 #!/bin/sh
 
+# Blue Cave NG: no firmware download/flash from the web UI or from an AiMesh
+# "update all nodes" (it would install SWRT or ASUS firmware without NG's
+# fixes, and permanently). New releases are announced by
+# firmware_check_update; install them with the one-shot trial boot.
+case "$(nvram get extendno)" in
+*_NG[0-9]*)
+	echo "---- web UI upgrade is disabled on Blue Cave NG: see https://github.com/mbshin/bluecave-ng ----" > /tmp/webs_upgrade.log
+	nvram set webs_state_upgrade=1
+	nvram set webs_state_error=1
+	exit 0
+	;;
+esac
+
 IS_BCMHND=`nvram get rc_support|grep -i bcmhnd`
 
 wget_options="-q -t 2 -T 30 --no-check-certificate"

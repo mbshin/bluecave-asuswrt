@@ -35,6 +35,7 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <ctype.h>
 #ifndef MNT_DETACH
 #define MNT_DETACH	0x00000002
 #endif
@@ -650,6 +651,145 @@ int curl_download_swrt(const char *url, const char *file_path, long timeout, con
 	return 0;
 }
 
+/*
+ * Blue Cave NG: check this project's GitHub releases instead of the SWRT
+ * update server. TLS is verified, nothing about the router is sent (no POST,
+ * generic user agent), and no firmware is downloaded: a newer release is only
+ * announced, with a link to its page, because NG is installed with the
+ * one-shot trial boot, not through the web UI (see webs_upgrade.sh).
+ */
+#define NG_RELEASES_API		"https://api.github.com/repos/mbshin/bluecave-ng/releases/latest"
+#define NG_RELEASES_PAGE	"https://github.com/mbshin/bluecave-ng/releases/tag/"
+
+static int ng_version(const char *extendno)
+{
+	const char *p = strstr(extendno, "_NG");
+
+	return p ? atoi(p + 3) : 0;
+}
+
+/* "ng10-r5.2.9" -> 10; anything else -> 0. tag is copied out when valid. */
+static int ng_release_from_json(const char *json, char *tag, size_t len)
+{
+	struct json_object *root, *jtag;
+	const char *t, *c;
+	int n = 0;
+
+	tag[0] = '\0';
+	if (!(root = json_tokener_parse(json)))
+		return 0;
+	if (json_object_object_get_ex(root, "tag_name", &jtag) && (t = json_object_get_string(jtag))
+	 && !strncmp(t, "ng", 2) && strlen(t) < len) {
+		for (c = t; *c; c++)
+			if (!isalnum((unsigned char) *c) && *c != '.' && *c != '-')
+				break;
+		if (!*c && (n = atoi(t + 2)) > 0)
+			strcpy(tag, t);
+	}
+	json_object_put(root);
+	return tag[0] ? n : 0;
+}
+
+static int ng_fetch(const char *url, const char *path)
+{
+	const char *ca = f_exists("/etc/ssl/certs/ca-certificates.crt") ?
+		"/etc/ssl/certs/ca-certificates.crt" : "/rom/etc/ssl/certs/ca-certificates.crt";
+	long code = 0;
+	CURLcode ret;
+	CURL *curl;
+	FILE *fp;
+
+	if (!(fp = fopen(path, "wb")))
+		return -1;
+	curl_global_init(CURL_GLOBAL_ALL);
+	if (!(curl = curl_easy_init())) {
+		fclose(fp);
+		return -1;
+	}
+	curl_easy_setopt(curl, CURLOPT_URL, url);
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+	curl_easy_setopt(curl, CURLOPT_CAINFO, ca);
+	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "bluecave-ng-update-check");
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+	curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
+	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, wirtefunc);
+	ret = curl_easy_perform(curl);
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+	curl_easy_cleanup(curl);
+	fclose(fp);
+	return (ret == CURLE_OK && code == 200) ? 0 : -1;
+}
+
+static int ng_firmware_check_update(void)
+{
+	const char *fwinfo = "/tmp/wlan_update.txt", *note = "/tmp/release_note0.txt";
+	char tag[32], info[100];
+	int cur = ng_version(RT_EXTENDNO), latest = 0;
+	char *buf;
+	FILE *fp;
+
+	nvram_set("webs_state_update", "0");
+	nvram_set("webs_state_flag", "0");
+	nvram_set("webs_state_error", "0");
+	nvram_set("webs_state_odm", "0");
+	nvram_set("webs_state_url", "");
+	nvram_set("webs_state_upgrade", "");
+#ifdef RTCONFIG_AMAS
+	nvram_set("cfg_check", "0");
+	nvram_set("cfg_upgrade", "0");
+#endif
+	nvram_unset("swrt_fw_name");
+	nvram_unset("swrt_fw_md5");
+	unlink("/tmp/webs_upgrade.log");
+	unlink(note);
+
+	snprintf(info, sizeof(info), "3004_%s_%s", nvram_safe_get("buildno"), RT_EXTENDNO);
+	if (ng_fetch(NG_RELEASES_API, fwinfo) == 0 && (buf = read_whole_file(fwinfo))) {
+		latest = ng_release_from_json(buf, tag, sizeof(tag));
+		free(buf);
+	} else {
+		FWUPDATE_DBG("---- NG: can't reach %s ----", NG_RELEASES_API);
+		unlink(fwinfo);
+		nvram_set("webs_state_error", "1");
+		nvram_set("webs_state_info", info);
+		nvram_set("webs_state_update", "1");
+#ifdef RTCONFIG_AMAS
+		nvram_set("cfg_check", "2");
+#endif
+		return 0;
+	}
+	unlink(fwinfo);
+	FWUPDATE_DBG("---- NG: running NG%d, latest release %s ----", cur, latest ? tag : "(none)");
+
+	if (cur > 0 && latest > cur) {
+		snprintf(info, sizeof(info), "3004_%s_%s_%s", nvram_safe_get("buildno"), nvram_safe_get("modelname"), tag);
+		nvram_set("webs_state_info", info);
+		nvram_set("webs_state_REQinfo", info);
+		nvram_set("webs_state_flag", "1");
+		if ((fp = fopen(note, "w"))) {
+			fprintf(fp, "Blue Cave NG %s is available:\n%s%s\n\n"
+				"Download it from that page and install it with the one-shot trial boot "
+				"described in the project's docs/FLASHING.md. Upgrading from this page is "
+				"disabled on Blue Cave NG.\n", tag, NG_RELEASES_PAGE, tag);
+			fclose(fp);
+		}
+	} else {
+		nvram_set("webs_state_flag", "3");
+		nvram_set("webs_state_error", "2");
+		nvram_set("webs_state_info", info);
+		nvram_set("webs_state_REQinfo", info);
+	}
+#ifdef RTCONFIG_AMAS
+	nvram_set("cfg_check", "9");
+#endif
+	nvram_set("webs_state_update", "1");
+	FWUPDATE_DBG("---- firmware check update finish ----");
+	return 0;
+}
+
 int swrt_firmware_check_update_main(int argc, char *argv[])
 {
 	int download;
@@ -662,6 +802,9 @@ int swrt_firmware_check_update_main(int argc, char *argv[])
 	char cur_fwver[10] = {0};
 	char info[100] = {0};
 	char *modelname = nvram_safe_get("modelname");
+
+	if (ng_version(RT_EXTENDNO) > 0)
+		return ng_firmware_check_update();
 	nvram_set("webs_state_update", "0");
 	nvram_set("webs_state_flag", "0");
 	nvram_set("webs_state_error", "0");
