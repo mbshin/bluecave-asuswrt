@@ -3182,6 +3182,16 @@ start_infosvr()
 		return 0;
 #endif
 
+	/* Blue Cave NG: an AiMesh node does not need its own infosvr (UDP 9999).
+	 * The node cfg_client runs asusdiscovery to find the master, which is
+	 * answered by the master infosvr; cfg_server does not query nodes.
+	 * Set infosvr_node=1 to keep ASUS Device Discovery replies on a node.
+	 */
+	if (aimesh_re_node() && !nvram_match("infosvr_node", "1")) {
+		_dprintf("infosvr: not started on AiMesh node (infosvr_node=0)\n");
+		return 0;
+	}
+
 	return _eval(infosvr_argv, NULL, 0, &pid);
 }
 
