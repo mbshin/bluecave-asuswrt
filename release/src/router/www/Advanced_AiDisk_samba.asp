@@ -64,8 +64,10 @@ function initial(){
 	if (!ntfs_sparse_support)
 		document.getElementById('ntfs_sparse_files').style.display = "none";
 	else
-		document.getElementById('ntfs_sparse_files').style.display = "";		
-	
+		document.getElementById('ntfs_sparse_files').style.display = "";
+
+	update_smb_options();
+
 	// show accounts
 	showAccountGroupMenu(select_flag);
 	
@@ -657,6 +659,47 @@ function unload_body(){
 	document.getElementById("modifyFolderBtn").onmouseout = function(){};
 }
 
+/* SMB protocol / NTLMv1 rows exist only with samba 3.6 (rc_support "samba36") */
+function update_smb_options(){
+	var f = document.form;
+	var i, radios, checked;
+
+	/* radio rows with no nvram value yet: default to "No" */
+	var names = ["smbd_ntlmv1", "smbd_master", "smbd_wins"];
+	for(i = 0; i < names.length; i++){
+		radios = f[names[i]];
+		checked = radios[0].checked || radios[1].checked;
+		if(!checked)
+			radios[1].checked = true;
+	}
+
+	document.getElementById("smbd_protocol_tr").style.display = samba36_support ? "" : "none";
+	document.getElementById("smbd_ntlmv1_tr").style.display = samba36_support ? "" : "none";
+	/* disabled fields are not submitted */
+	f.smbd_protocol.disabled = !samba36_support;
+	f.smbd_ntlmv1[0].disabled = !samba36_support;
+	f.smbd_ntlmv1[1].disabled = !samba36_support;
+
+	if(!samba36_support){
+		document.getElementById("SMBv1_hint").style.display = "";
+		return;
+	}
+
+	var proto = f.smbd_protocol.value;
+	var warn = document.getElementById("smbd_protocol_warn");
+	if(proto == "0")
+		warn.innerHTML = "Warning: SMB1 is insecure and obsolete. Windows 10 and 11 disable SMB1 by default and will not connect unless you re-enable it there; use SMB1 only for devices that cannot do SMB2.";
+	else if(proto == "1")
+		warn.innerHTML = "SMB1-only clients (Windows XP, some TVs, media players and scanners) cannot connect.";
+	else
+		warn.innerHTML = "";
+	warn.style.display = (warn.innerHTML == "") ? "none" : "";
+
+	document.getElementById("smbd_ntlmv1_warn").style.display = f.smbd_ntlmv1[0].checked ? "" : "none";
+	/* the stock "enable SMBv1 on Windows 10" hint applies only to SMB1-only */
+	document.getElementById("SMBv1_hint").style.display = (proto == "0") ? "" : "none";
+}
+
 function applyRule(){
     if(validForm()){
 				if(document.form.usb_fs_ntfs_sparse.value != "<% nvram_get("usb_fs_ntfs_sparse"); %>")
@@ -791,7 +834,7 @@ function switchUserType(flag){
 			</div>
 			<div style="margin:5px;" class="splitLine"></div>
 			<div class="formfontdesc"><#Samba_desc#></div>
-			<div class="formfontdesc"><#ADSL_FW_note#>&nbsp;<#SMBv1_enable_hint#></div>
+			<div class="formfontdesc"><span id="SMBv1_hint"><#ADSL_FW_note#>&nbsp;<#SMBv1_enable_hint#></span></div>
 
 			<table width="740px" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
 				<tr>
@@ -846,6 +889,41 @@ function switchUserType(flag){
 					</th>
 					<td>
 						<input type="text" name="st_samba_workgroup" class="input_32_table" maxlength="32" value="<% nvram_get("st_samba_workgroup"); %>" autocorrect="off" autocapitalize="off">
+					</td>
+				</tr>
+				<tr id="smbd_protocol_tr" style="display:none;">
+					<th>SMB protocol</th>
+					<td>
+						<select name="smbd_protocol" class="input_option" onchange="update_smb_options();">
+							<option class="content_input_fd" value="2" <% nvram_match("smbd_protocol", "2","selected"); %>>SMB1 + SMB2</option>
+							<option class="content_input_fd" value="1" <% nvram_match("smbd_protocol", "1","selected"); %>>SMB2 only</option>
+							<option class="content_input_fd" value="0" <% nvram_match("smbd_protocol", "0","selected"); %>>SMB1 only (insecure)</option>
+						</select>
+						<div id="smbd_protocol_warn" style="color:#FC0;display:none;"></div>
+					</td>
+				</tr>
+				<tr id="smbd_ntlmv1_tr" style="display:none;">
+					<th>Allow NTLMv1 authentication</th>
+					<td>
+						<input type="radio" name="smbd_ntlmv1" class="input" value="1" onclick="update_smb_options();" <% nvram_match("smbd_ntlmv1", "1","checked"); %>><#checkbox_Yes#>
+						<input type="radio" name="smbd_ntlmv1" class="input" value="0" onclick="update_smb_options();" <% nvram_match("smbd_ntlmv1", "0","checked"); %>><#checkbox_No#>
+						<div id="smbd_ntlmv1_warn" style="color:#FC0;display:none;">Warning: NTLMv1 password hashes can be cracked from captured traffic. Enable only for old clients that cannot use NTLMv2.</div>
+					</td>
+				</tr>
+				<tr>
+					<th>Force as local master browser</th>
+					<td>
+						<input type="radio" name="smbd_master" class="input" value="1" <% nvram_match("smbd_master", "1","checked"); %>><#checkbox_Yes#>
+						<input type="radio" name="smbd_master" class="input" value="0" <% nvram_match("smbd_master", "0","checked"); %>><#checkbox_No#>
+						<div>Wins the network browser election (os level 255). Leave off if another always-on machine is the master browser.</div>
+					</td>
+				</tr>
+				<tr>
+					<th>Act as WINS server</th>
+					<td>
+						<input type="radio" name="smbd_wins" class="input" value="1" <% nvram_match("smbd_wins", "1","checked"); %>><#checkbox_Yes#>
+						<input type="radio" name="smbd_wins" class="input" value="0" <% nvram_match("smbd_wins", "0","checked"); %>><#checkbox_No#>
+						<div>Resolves NetBIOS names for the LAN. If a LAN domain name is set and no WINS server is configured under LAN &gt; DHCP Server, DHCP clients are given the router as WINS server.</div>
 					</td>
 				</tr>
 				<tr id="ntfs_sparse_files" style="">

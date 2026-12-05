@@ -398,6 +398,17 @@ int main(int argc, char *argv[])
 	fprintf(fp, "level2 oplocks = yes\n");
 	fprintf(fp, "kernel oplocks = no\n");
 
+	/* nmbd: WINS server for the LAN (smbd_wins=1) and forced master
+	 * browser (smbd_master=1), as in asuswrt-merlin */
+	if (nvram_get_int("smbd_wins"))
+		fprintf(fp, "wins support = yes\n");
+	if (nvram_get_int("smbd_master")) {
+		fprintf(fp, "os level = 255\n");
+		fprintf(fp, "domain master = yes\n");
+		fprintf(fp, "local master = yes\n");
+		fprintf(fp, "preferred master = yes\n");
+	}
+
 #if defined(RTCONFIG_SAMBA36X)
 	/* users: /etc/samba/smbpasswd, written by start_samba() with
 	 * "smbpasswd USER PASS" for nobody and every account */

@@ -527,6 +527,7 @@ var findasus_support = isSupport("findasus");
 var usericon_support = isSupport("usericon");
 var localAP_support = isSupport("localap");
 var ntfs_sparse_support = isSupport("sparse");
+var samba36_support = isSupport("samba36");
 var tr069_support = isSupport("tr069");
 var tor_support = isSupport("tor");
 var stainfo_support = isSupport("stainfo");

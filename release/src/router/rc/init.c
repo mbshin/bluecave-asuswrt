@@ -9129,6 +9129,9 @@ NO_USB_CAP:
 #ifdef RTCONFIG_PERMISSION_MANAGEMENT
 	add_rc_support("permission_management");
 #endif
+#ifdef RTCONFIG_SAMBA36X
+	add_rc_support("samba36");
+#endif
 
 #ifdef RTCONFIG_FBWIFI
 	add_rc_support("fbwifi");
