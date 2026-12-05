@@ -1084,10 +1084,10 @@ endif
 
 #for chillispot
 obj-$(RTCONFIG_COOVACHILLI) += coovachilli
-obj-$(RTCONFIG_FREERADIUS) += sqlite pcre-8.31
+obj-$(RTCONFIG_FREERADIUS) += sqlite pcre-8.45
 obj-$(RTCONFIG_FREERADIUS) += talloc-2.1.1
 obj-$(RTCONFIG_FREERADIUS) += freeradius-server-3.0.0
-obj-$(RTCONFIG_CAPTIVE_PORTAL) += sqlite libxml2 pcre-8.31 lighttpd-1.4.39 libexif curl
+obj-$(RTCONFIG_CAPTIVE_PORTAL) += sqlite libxml2 pcre-8.45 lighttpd-1.4.39 libexif curl
 obj-$(RTCONFIG_CAPTIVE_PORTAL) += samba-3.5.8
 
 obj-$(RTCONFIG_FBWIFI) += fb_wifi
@@ -1124,7 +1124,7 @@ obj-$(RTCONFIG_PPTPD) += pptpd
 
 obj-$(RTCONFIG_WEBDAV) += sqlite
 obj-$(RTCONFIG_WEBDAV) += libxml2
-obj-$(RTCONFIG_WEBDAV) += pcre-8.31
+obj-$(RTCONFIG_WEBDAV) += pcre-8.45
 obj-$(RTCONFIG_WEBDAV) += lighttpd-1.4.39
 obj-$(RTCONFIG_WEBDAV) += libexif
 
@@ -5378,7 +5378,7 @@ else
 endif
 	@touch $@
 
-lighttpd-1.4.39: shared nvram$(BCMEX)$(EX7) libpasswd libdisk samba-3.5.8 pcre-8.31 libxml2 sqlite libexif openssl curl $(if $(RTCONFIG_PERMISSION_MANAGEMENT),PMS_DBapis) lighttpd-1.4.39/stamp-h1
+lighttpd-1.4.39: shared nvram$(BCMEX)$(EX7) libpasswd libdisk samba-3.5.8 pcre-8.45 libxml2 sqlite libexif openssl curl $(if $(RTCONFIG_PERMISSION_MANAGEMENT),PMS_DBapis) lighttpd-1.4.39/stamp-h1
 
 lighttpd-1.4.39-install:
 	if [ -f lighttpd-1.4.39/Makefile ] ; then \
@@ -5427,29 +5427,29 @@ pcre-8.12-clean:
 	-@$(MAKE) -C pcre-8.12 clean
 	@rm -f pcre-8.12/stamp-h1
 
-pcre-8.31/stamp-h1:
-	cd pcre-8.31 && \
+pcre-8.45/stamp-h1:
+	cd pcre-8.45 && touch aclocal.m4 configure Makefile.in config.h.in && \
 	CC=$(CC) CXX=$(CXX) AR=$(AR) RANLIB=$(RANLIB) LD=$(LD) CFLAGS="-Os -Wall $(EXTRACFLAGS)" LIBS="$(EXTRALDFLAGS)" \
 	./$(CONFIGURE) --prefix=/usr --disable-dependency-tracking
 	touch $@
-	[ -d pcre-8.31/m4 ] || mkdir pcre-8.31/m4
+	[ -d pcre-8.45/m4 ] || mkdir pcre-8.45/m4
 
-pcre-8.31: pcre-8.31/stamp-h1
+pcre-8.45: pcre-8.45/stamp-h1
 
-pcre-8.31-install: pcre-8.31
+pcre-8.45-install: pcre-8.45
 	@$(SEP)
-	install -D pcre-8.31/.libs/libpcre.so.1.0.1 $(INSTALLDIR)/pcre-8.31/usr/lib/libpcre.so.1.0.1
-	cd $(INSTALLDIR)/pcre-8.31/usr/lib && ln -sf libpcre.so.1.0.1 libpcre.so.1
-	cd $(INSTALLDIR)/pcre-8.31/usr/lib && ln -sf libpcre.so.1.0.1 libpcre.so
-	$(STRIP) -s $(INSTALLDIR)/pcre-8.31/usr/lib/libpcre.so.1.0.1
-	install -D pcre-8.31/.libs/libpcreposix.so.0.0.1 $(INSTALLDIR)/pcre-8.31/usr/lib/libpcreposix.so.0.0.1
-	cd $(INSTALLDIR)/pcre-8.31/usr/lib && ln -sf libpcreposix.so.0.0.1 libpcreposix.so.0
-	cd $(INSTALLDIR)/pcre-8.31/usr/lib && ln -sf libpcreposix.so.0.0.1 libpcreposix.so
-	$(STRIP) -s $(INSTALLDIR)/pcre-8.31/usr/lib/libpcreposix.so.0.0.1
+	install -D pcre-8.45/.libs/libpcre.so.1.2.13 $(INSTALLDIR)/pcre-8.45/usr/lib/libpcre.so.1.2.13
+	cd $(INSTALLDIR)/pcre-8.45/usr/lib && ln -sf libpcre.so.1.2.13 libpcre.so.1
+	cd $(INSTALLDIR)/pcre-8.45/usr/lib && ln -sf libpcre.so.1.2.13 libpcre.so
+	$(STRIP) -s $(INSTALLDIR)/pcre-8.45/usr/lib/libpcre.so.1.2.13
+	install -D pcre-8.45/.libs/libpcreposix.so.0.0.7 $(INSTALLDIR)/pcre-8.45/usr/lib/libpcreposix.so.0.0.7
+	cd $(INSTALLDIR)/pcre-8.45/usr/lib && ln -sf libpcreposix.so.0.0.7 libpcreposix.so.0
+	cd $(INSTALLDIR)/pcre-8.45/usr/lib && ln -sf libpcreposix.so.0.0.7 libpcreposix.so
+	$(STRIP) -s $(INSTALLDIR)/pcre-8.45/usr/lib/libpcreposix.so.0.0.7
 
-pcre-8.31-clean:
-	-@$(MAKE) -C pcre-8.31 clean
-	@rm -f pcre-8.31/stamp-h1
+pcre-8.45-clean:
+	-@$(MAKE) -C pcre-8.45 clean
+	@rm -f pcre-8.45/stamp-h1
 
 libxml2/stamp-h1:
 	cd libxml2 && mkdir -p m4 && autoreconf -i -f && \
@@ -6260,16 +6260,16 @@ endif
 #freeradius
 freeradius-server-3.0.0/stamp-h1:
 	cd freeradius-server-3.0.0 && ./autogen.sh && \
-	$(CONFIGURE) CC=$(CC)  CFLAGS="$(EXTRACFLAGS) -I$(SRCBASE) -I$(SRCBASE)/include -I$(TOP)/pcrc-8.31" \
-	LDFLAGS="$(EXTRACFLAGS) -L$(TOP)/pcre-8.31/.libs -lpcre -L$(TOP)/talloc-2.1.1/bin/default -Wl,-rpath=$(TOP)/talloc-2.1.1/bin/default -lpthread -ldl" \
+	$(CONFIGURE) CC=$(CC)  CFLAGS="$(EXTRACFLAGS) -I$(SRCBASE) -I$(SRCBASE)/include -I$(TOP)/pcre-8.45" \
+	LDFLAGS="$(EXTRACFLAGS) -L$(TOP)/pcre-8.45/.libs -lpcre -L$(TOP)/talloc-2.1.1/bin/default -Wl,-rpath=$(TOP)/talloc-2.1.1/bin/default -lpthread -ldl" \
 	--prefix=/usr/freeradius --datarootdir=/usr/freeradius/share --with-raddbdir=/usr/freeradius/raddb \
 	--with-openssl-includes=$(TOP)/openssl/include --with-openssl-libraries=$(TOP)/openssl \
 	--with-talloc-lib-dir=$(TOP)/talloc-2.1.1/bin/default --with-talloc-include-dir=$(TOP)/talloc-2.1.1 \
 	--with-sqlite-lib-dir=$(TOP)/sqlite/.libs --with-sqlite-include-dir=$(TOP)/sqlite \
-	--with-pcre-lib-dir=$(TOP)/pcre-8.31/.libs  --with-pcre-include-dir=$(TOP)/pcrc-8.31
+	--with-pcre-lib-dir=$(TOP)/pcre-8.45/.libs  --with-pcre-include-dir=$(TOP)/pcre-8.45
 	touch $@
 
-freeradius-server-3.0.0: pcre-8.31 freeradius-server-3.0.0/stamp-h1
+freeradius-server-3.0.0: pcre-8.45 freeradius-server-3.0.0/stamp-h1
 	@$(MAKE) -C $@
 
 freeradius-server-3.0.0-install: freeradius-server-3.0.0
