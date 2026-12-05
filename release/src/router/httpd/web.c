@@ -12767,14 +12767,22 @@ do_vpnupload_post(char *url, FILE *stream, int len, char *boundary)
 				fgets(post_buf+offset, MIN(len + 1, sizeof(post_buf)-offset), stream);
 				len -= strlen(post_buf) - offset;
 				p = post_buf;
-				name = strstr(p, "\"") + 1;
-				p = strstr(name, "\"");
-				strcpy(p++, "\0");
-				value = strstr(p, "\r\n\r\n") + 4;
-				p = strstr(value, "\r");
-				strcpy(p, "\0");
+				if ((name = strstr(p, "\"")) == NULL)
+					continue;
+				name++;
+				if ((p = strstr(name, "\"")) == NULL)
+					continue;
+				*p++ = '\0';
+				if ((value = strstr(p, "\r\n\r\n")) == NULL)
+					continue;
+				value += 4;
+				if ((p = strstr(value, "\r")) != NULL)
+					*p = '\0';
 				//printf("%s=%s\n", name, value);
-				nvram_set(name, value);
+				/* only the fields do_vpnupload_cgi() reads; the forms also
+				 * post current_page, action_* etc., which are not needed here */
+				if (!strcmp(name, "vpn_upload_type") || !strcmp(name, "vpn_upload_unit"))
+					nvram_set(name, value);
 			}
 		}
 	}
