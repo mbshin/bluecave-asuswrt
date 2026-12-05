@@ -2298,7 +2298,7 @@ void parse_dst_url(char *page_src){
 	memset(host, 0, sizeof(host));
 
 	for(i = 0; i < strlen(page_src); ++i){
-		if(i >= PATHLEN)
+		if(i >= sizeof(dest) - 1)
 			break;
 
 		if(page_src[i] == ' ' || page_src[i] == '?'){
@@ -2310,10 +2310,12 @@ void parse_dst_url(char *page_src){
 	}
 
 	if((hp = strstr(page_src, "Host:")) != NULL){
-		hp += 6;
+		hp += 5;
+		if(*hp == ' ')
+			hp++;
 		j = 0;
 		for(i = 0; i < strlen(hp); ++i){
-			if(i >= 64)
+			if(i >= sizeof(host) - 1)
 				break;
 
 			if(hp[i] == '\r' || hp[i] == '\n'){
@@ -2335,7 +2337,8 @@ void handle_http_req(int sfd, char *line){
 		parse_dst_url(line+5);
 
 		len = strlen(dst_url);
-		if((dst_url[len-4] == '.') &&
+		if(len >= 4 &&
+				(dst_url[len-4] == '.') &&
 				(dst_url[len-3] == 'i') &&
 				(dst_url[len-2] == 'c') &&
 				(dst_url[len-1] == 'o')){
@@ -2484,7 +2487,7 @@ void run_http_serv(int sockfd){
 
 	memset(line, 0, sizeof(line));
 
-	if((n = read(sockfd, line, MAXLINE)) == 0){	// client close
+	if((n = read(sockfd, line, MAXLINE - 1)) == 0){	// client close
 		close_socket(sockfd, T_HTTP);
 
 		return;
@@ -2494,6 +2497,7 @@ void run_http_serv(int sockfd){
 		return;
 	}
 	else{
+		line[n] = '\0';
 		if(client[fd_i].type == T_HTTP)
 			handle_http_req(sockfd, line);
 		else
