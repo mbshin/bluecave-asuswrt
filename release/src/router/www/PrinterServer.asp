@@ -68,6 +68,10 @@
 <script>
 function initial(){
 	show_menu();
+	if(document.form.usb_printer_srv.value == "1")
+		document.getElementById("usb_printer_srv_1").checked = true;
+	else
+		document.getElementById("usb_printer_srv_0").checked = true;
 	//id="faq" href="https://www.asus.com/US/support/FAQ/114046"
         httpApi.faqURL("114046", function(url){document.getElementById("faq1").href=url;});
 	//id="faq" href="https://www.asus.com/US/support/FAQ/114024"
@@ -76,6 +80,14 @@ function initial(){
         httpApi.faqURL("113661", function(url){document.getElementById("faq3").href=url;});
 }
 
+function applyRule(){
+	document.form.usb_printer_srv.value = document.getElementById("usb_printer_srv_1").checked ? "1" : "0";
+	document.form.action_mode.value = "apply";
+	document.form.action_script.value = "restart_usblpsrv";
+	document.form.action_wait.value = "3";
+	showLoading();
+	document.form.submit();
+}
 function showMethod(flag1, flag2){
 	document.getElementById("method1").style.display = flag1;
 	document.getElementById("method1Title").style.display = flag1;
@@ -107,6 +119,7 @@ function showMethod(flag1, flag2){
 <input type="hidden" name="action_mode" value="">
 <input type="hidden" name="action_script" value="">
 <input type="hidden" name="action_wait" value="">
+<input type="hidden" name="usb_printer_srv" value="<% nvram_get("usb_printer_srv"); %>">
 </form>
 
 <table class="content" align="center" cellspacing="0" style="margin:auto;">
@@ -136,6 +149,20 @@ function showMethod(flag1, flag2){
   </tr>
   <tr>
    	<td><div class="formfontdesc"><#Network_Printer_desc#></div></td> 
+  </tr>
+  <tr>
+	<td>
+		<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
+			<tr>
+				<th><#Network_Printer_Server#> (LPR / EZ Printer Sharing)</th>
+				<td>
+					<input type="radio" name="usb_printer_srv_x" id="usb_printer_srv_1" value="1"><#checkbox_Yes#>
+					<input type="radio" name="usb_printer_srv_x" id="usb_printer_srv_0" value="0"><#checkbox_No#>
+					<input class="button_gen" onclick="applyRule();" type="button" value="<#CTL_apply#>" style="margin-left:20px;"/>
+				</td>
+			</tr>
+		</table>
+	</td>
   </tr>
   <tr>
    	<td>

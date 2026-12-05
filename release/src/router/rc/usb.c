@@ -1151,6 +1151,10 @@ void start_usblpsrv(void)
 #endif
 	return;
 
+	/* NG: printer servers (lpd 515, u2ec 3394) only when enabled */
+	if (!nvram_match("usb_printer_srv", "1"))
+		return;
+
 	nvram_set("u2ec_device", "");
 	nvram_set("u2ec_busyip", "");
 	nvram_set("MFP_busy", "0");
