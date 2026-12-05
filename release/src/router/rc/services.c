@@ -1159,6 +1159,101 @@ void gen_apmode_dnsmasq(void)
 }
 #endif
 
+/*
+ * Custom DHCP options (LAN -> DHCP Server, router mode), nvram
+ * dhcpd_custom_opts = "<entry<entry..." where each entry becomes
+ * "dhcp-option=lan,<entry>".  An entry must be
+ *	<code>,<value>[,<value>...]
+ * with <code> a decimal option number 1-254 or "option:<name>" (lower-case
+ * letters, digits, '-'), and every value a non-empty run of
+ * [A-Za-z0-9._:/-].  No whitespace, quotes, backslashes, '#', '=' or any
+ * other character that could change the meaning of the dnsmasq line or
+ * add a new one.  Entries that pass are additionally checked with
+ * "dnsmasq --test" one at a time, so a semantically bad value (e.g. a
+ * non-IP for option 3) is dropped and logged instead of stopping dnsmasq.
+ * The same rules are enforced by Advanced_DHCP_Content.asp.
+ */
+#define DHCPD_CUSTOM_OPT_MAXLEN		128
+#define DHCPD_CUSTOM_OPT_MAXNUM		16
+
+static int valid_dhcp_custom_opt(const char *s)
+{
+	const char *p = s;
+	int n, code;
+#define DCO_NAMECH(c) (((c) >= 'a' && (c) <= 'z') || ((c) >= '0' && (c) <= '9') || (c) == '-')
+#define DCO_VALCH(c) (((c) >= 'a' && (c) <= 'z') || ((c) >= 'A' && (c) <= 'Z') || \
+		      ((c) >= '0' && (c) <= '9') || (c) == '.' || (c) == ':' || \
+		      (c) == '-' || (c) == '_' || (c) == '/')
+
+	if (!s || !*s || strlen(s) > DHCPD_CUSTOM_OPT_MAXLEN)
+		return 0;
+
+	if (!strncmp(p, "option:", 7)) {
+		for (p += 7, n = 0; DCO_NAMECH(*p); p++, n++);
+		if (n == 0 || n > 32)
+			return 0;
+	} else {
+		for (n = 0, code = 0; *p >= '0' && *p <= '9'; p++, n++) {
+			if (n >= 3)
+				return 0;
+			code = code * 10 + (*p - '0');
+		}
+		if (n == 0 || code < 1 || code > 254)
+			return 0;
+	}
+
+	/* at least one value */
+	if (*p != ',')
+		return 0;
+	while (*p == ',') {
+		for (p++, n = 0; DCO_VALCH(*p); p++, n++);
+		if (n == 0)
+			return 0;
+	}
+#undef DCO_NAMECH
+#undef DCO_VALCH
+	return *p == '\0';
+}
+
+static void write_dhcpd_custom_opts(FILE *fp)
+{
+	static const char test_conf[] = "/tmp/dnsmasq-opt.test";
+	char *test_argv[] = { "dnsmasq", "--test", "-C", (char *) test_conf, NULL };
+	char *nv, *nvp, *b;
+	FILE *tfp;
+	int count = 0;
+
+	nv = nvp = strdup(nvram_safe_get("dhcpd_custom_opts"));
+	if (!nv)
+		return;
+
+	while ((b = strsep(&nvp, "<")) != NULL) {
+		if (*b == '\0')
+			continue;
+		if (count >= DHCPD_CUSTOM_OPT_MAXNUM) {
+			logmessage("dnsmasq", "too many custom DHCP options, ignoring the rest");
+			break;
+		}
+		if (!valid_dhcp_custom_opt(b)) {
+			logmessage("dnsmasq", "ignoring invalid custom DHCP option: %.*s",
+				DHCPD_CUSTOM_OPT_MAXLEN, b);
+			continue;
+		}
+		if ((tfp = fopen(test_conf, "w")) == NULL)
+			continue;
+		fprintf(tfp, "dhcp-option=lan,%s\n", b);
+		fclose(tfp);
+		if (_eval(test_argv, NULL, 0, NULL) != 0) {
+			logmessage("dnsmasq", "ignoring custom DHCP option rejected by dnsmasq: %s", b);
+			continue;
+		}
+		fprintf(fp, "dhcp-option=lan,%s\n", b);
+		count++;
+	}
+	unlink(test_conf);
+	free(nv);
+}
+
 void start_dnsmasq(void)
 {
 	FILE *fp;
@@ -1558,6 +1653,10 @@ void start_dnsmasq(void)
 		/* NTP server: the router itself (local NTP server, router mode) */
 		if (is_router_mode() && nvram_get_int("ntpd_enable"))
 			fprintf(fp, "dhcp-option=lan,42,0.0.0.0\n");
+
+		/* User-defined DHCP options (router mode) */
+		if (is_router_mode() && *nvram_safe_get("dhcpd_custom_opts"))
+			write_dhcpd_custom_opts(fp);
 
 #if defined(RTCONFIG_TR069) && !defined(RTCONFIG_TR181)
 		if (ether_atoe(get_lan_hwaddr(), hwaddr)) {

@@ -60,7 +60,35 @@ if(yadns_support){
 	var yadns_mode = '<% nvram_get("yadns_mode"); %>';
 }
 
+/* Custom DHCP options: same rules as valid_dhcp_custom_opt() in rc/services.c */
+var dhcpd_custom_opts_max = 16;
+function parse_dhcpd_custom_opts(text){
+	var lines = text.split(/\r?\n/);
+	var out = [];
+	var re = /^(?:([0-9]{1,3})|option:[a-z0-9-]{1,32})(?:,[A-Za-z0-9._:\/-]+)+$/;
+	for(var i = 0; i < lines.length; i++){
+		var l = lines[i].replace(/^\s+|\s+$/g, "");
+		if(l == "")
+			continue;
+		var m = re.exec(l);
+		if(l.length > 128 || !m || (m[1] != undefined && (parseInt(m[1], 10) < 1 || parseInt(m[1], 10) > 254)))
+			return {error: "Invalid custom DHCP option on line " + (i + 1) + ": " + l +
+				"\nUse <code>,<value>[,<value>...] where <code> is 1-254 or option:<name>, and values only contain letters, digits and . : - _ /"};
+		out.push(l);
+	}
+	if(out.length > dhcpd_custom_opts_max)
+		return {error: "At most " + dhcpd_custom_opts_max + " custom DHCP options are allowed."};
+	return {value: (out.length ? "<" + out.join("<") : "")};
+}
+
 function initial(){
+	if(isSwMode("rt")){
+		document.getElementById("dhcpd_custom_opts_table").style.display = "";
+		document.getElementById("dhcpd_custom_opts_ta").value =
+			decodeURIComponent('<% nvram_char_to_ascii("","dhcpd_custom_opts"); %>').split("<").filter(function(x){ return x != ""; }).join("\n");
+	}
+	else
+		document.form.dhcpd_custom_opts.disabled = true;
 	show_menu();
 	//id="faq" href="https://www.asus.com/US/support/FAQ/1036677"
 	httpApi.faqURL("1036677", function(url){document.getElementById("faq").href=url;});
@@ -397,6 +425,16 @@ function validForm(){
 			!validator.ipAddrFinal(document.form.dhcp_dns1_x, 'dhcp_dns1_x') ||
 			!validator.ipAddrFinal(document.form.dhcp_wins_x, 'dhcp_wins_x'))
 		return false;
+
+	if(!document.form.dhcpd_custom_opts.disabled){
+		var custom_opts = parse_dhcpd_custom_opts(document.getElementById("dhcpd_custom_opts_ta").value);
+		if(custom_opts.error != undefined){
+			alert(custom_opts.error);
+			document.getElementById("dhcpd_custom_opts_ta").focus();
+			return false;
+		}
+		document.form.dhcpd_custom_opts.value = custom_opts.value;
+	}
 		
 	if(tmo_support && !validator.ipAddrFinal(document.form.sip_server, 'sip_server'))
 		return false;	
@@ -609,6 +647,7 @@ function parse_vpnc_dev_policy_list(_oriNvram) {
 <input type="hidden" name="lan_ipaddr" value="<% nvram_get("lan_ipaddr"); %>">
 <input type="hidden" name="lan_netmask" value="<% nvram_get("lan_netmask"); %>">
 <input type="hidden" name="dhcp_staticlist" value="">
+<input type="hidden" name="dhcpd_custom_opts" value="<% nvram_get("dhcpd_custom_opts"); %>">
 <input type="hidden" name="vpnc_dev_policy_list" value="" disabled>
 <input type="hidden" name="vpnc_dev_policy_list_tmp" value="" disabled>
 
@@ -718,6 +757,21 @@ function parse_vpnc_dev_policy_list(_oriNvram) {
 				<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(5,8);"><#LANHostConfig_x_WINSServer_itemname#></a></th>
 				<td>
 				  <input type="text" maxlength="15" class="input_15_table" name="dhcp_wins_x" value="<% nvram_get("dhcp_wins_x"); %>" onkeypress="return validator.isIPAddr(this,event)" autocorrect="off" autocapitalize="off"/>
+				</td>
+			  </tr>
+			</table>
+
+			<table id="dhcpd_custom_opts_table" width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable" style="margin-top:8px;display:none;">
+			  <thead>
+			  <tr>
+				<td colspan="2">Custom DHCP options</td>
+			  </tr>
+			  </thead>
+			  <tr>
+				<th width="200">DHCP options<br>(one per line)</th>
+				<td>
+				  <textarea id="dhcpd_custom_opts_ta" rows="5" cols="50" class="textarea_ssh_table" style="width:98%;font-family:monospace;" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="42,192.168.1.10&#10;option:domain-search,example.com"></textarea>
+				  <div style="color:#FFCC00;">Each line becomes <code>dhcp-option=lan,&lt;line&gt;</code> in dnsmasq: an option number (1-254) or <code>option:name</code>, then comma-separated values using only letters, digits and <code>. : - _ /</code>. At most 16 lines of 128 characters. Lines dnsmasq rejects are skipped and logged.</div>
 				</td>
 			  </tr>
 			</table>
