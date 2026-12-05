@@ -193,7 +193,10 @@ echo "insmod mtlkroot.ko cdebug=0 rdebug=0" >> ${CONF_DIR}/${FAPI_WLAN_WAVE_RUNN
 #      i=$((i+1))
 #done
 # Load logserver (if exists)
-if [ -e ${BINDIR}/logserver ]
+# Blue Cave NG: logserver is a WAVE driver debug log sink that listens on
+# TCP 2008 on all interfaces and has no bind-address option. Start it only
+# when explicitly requested with "nvram set wave_logserver=1" (default off).
+if [ -e ${BINDIR}/logserver ] && [ "`nvram get wave_logserver 2>/dev/null`" = "1" ]
 then
 	echo "cp -s ${BINDIR}/logserver /tmp/" >> ${CONF_DIR}/${FAPI_WLAN_WAVE_RUNNNER}
 	echo "/tmp/logserver -f /tmp/dev/mtlkroot0 -s /tmp/fw_scd_file.scd &" >> ${CONF_DIR}/${FAPI_WLAN_WAVE_RUNNNER}
