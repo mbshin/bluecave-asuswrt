@@ -740,6 +740,7 @@ obj-y += others
 ifeq ($(RTCONFIG_SMARTDNS),y)
 obj-y += smartdns
 endif
+obj-$(RTCONFIG_DNSPRIVACY) += libyaml getdns
 ifeq ($(RTCONFIG_WIREGUARD),y)
 obj-y += wireguard-linux-compat wireguard-tools
 endif
@@ -7299,6 +7300,59 @@ smartdns-clean:
 smartdns-install: smartdns
 	install -D smartdns/src/smartdns $(INSTALLDIR)/smartdns/usr/sbin/smartdns
 	$(STRIP) $(INSTALLDIR)/smartdns/usr/sbin/smartdns
+endif
+
+# DNS Privacy (DNS-over-TLS): libyaml (static) + getdns 1.7 (static, stub
+# only) + stubby, linked against the tree's OpenSSL. Only stubby is installed.
+ifeq ($(RTCONFIG_DNSPRIVACY),y)
+libyaml/Makefile:
+	cd libyaml && $(CONFIGURE) --prefix=/usr --enable-static --disable-shared --with-pic \
+		CFLAGS="-Os -ffunction-sections -fdata-sections $(EXTRACFLAGS)" \
+		LDFLAGS="$(EXTRALDFLAGS)"
+
+libyaml: libyaml/Makefile
+	$(MAKE) -C $@ && $(MAKE) $@-stage
+
+libyaml-stage:
+	$(MAKE) -C libyaml install DESTDIR=$(STAGEDIR)
+
+libyaml-install:
+	@true
+
+libyaml-clean:
+	[ ! -f libyaml/Makefile ] || $(MAKE) -C libyaml distclean
+	@rm -f libyaml/Makefile
+
+getdns/build/Makefile: | libyaml $(OPENSSL)
+	mkdir -p getdns/build
+	@rm -f getdns/build/crosscompiled.cmake
+	$(call CMAKE_CrossOptions, getdns/build/crosscompiled.cmake)
+	cd getdns/build && cmake .. -DCMAKE_TOOLCHAIN_FILE=crosscompiled.cmake \
+		-DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_RUNSTATEDIR=/var/run \
+		-DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections $(EXTRACFLAGS)" \
+		-DCMAKE_EXE_LINKER_FLAGS="-Wl,--gc-sections $(EXTRALDFLAGS)" \
+		-DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DENABLE_STUB_ONLY=ON \
+		-DBUILD_STUBBY=ON -DBUILD_GETDNS_QUERY=ON -DBUILD_GETDNS_SERVER_MON=OFF \
+		-DBUILD_LIBEV=OFF -DBUILD_LIBEVENT2=OFF -DBUILD_LIBUV=OFF \
+		-DUSE_LIBIDN2=OFF -DENABLE_GOST=OFF -DENABLE_SYSTEMD=OFF \
+		-DBUILD_TESTING=OFF -DENABLE_GETDNS_STATIC_LINK=ON \
+		-DOPENSSL_INCLUDE_DIR=$(TOP)/$(OPENSSL)/include \
+		-DOPENSSL_CRYPTO_LIBRARY=$(TOP)/$(OPENSSL)/libcrypto.so \
+		-DOPENSSL_SSL_LIBRARY=$(TOP)/$(OPENSSL)/libssl.so \
+		-DLIBYAML_INCLUDE_DIR=$(STAGEDIR)/usr/include \
+		-DLIBYAML_LIBRARY=$(STAGEDIR)/usr/lib/libyaml.a
+
+getdns: libyaml $(OPENSSL) getdns/build/Makefile
+	$(MAKE) $(PARALLEL_BUILD) -C getdns/build stubby getdns_query
+
+getdns-install:
+	install -D getdns/build/stubby/stubby $(INSTALLDIR)/getdns/usr/sbin/stubby
+	$(STRIP) $(INSTALLDIR)/getdns/usr/sbin/stubby
+
+getdns-clean:
+	[ ! -f getdns/build/Makefile ] || $(MAKE) -C getdns/build clean
+	@rm -f getdns/build/Makefile getdns/build/CMakeCache.txt
 endif
 
 libical-2.0.0/Makefile: libical-2.0.0/CMakeLists.txt

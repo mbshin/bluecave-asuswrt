@@ -1,4 +1,6 @@
-cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
+# Blue Cave NG: 3.5 as in getdns <= 1.7.2 (the build image has CMake 3.10);
+# cmake_path(), the only 3.20 feature used, is replaced below.
+cmake_minimum_required(VERSION 3.5 FATAL_ERROR)
 
 if (POLICY CMP0075)
   cmake_policy(SET CMP0075 NEW)
@@ -1061,8 +1063,14 @@ foreach (man ${mans})
 endforeach()
 
 set(prefix ${CMAKE_INSTALL_PREFIX})
-cmake_path(APPEND libdir_for_pc_file "\${prefix}" "${CMAKE_INSTALL_LIBDIR}")
-cmake_path(APPEND includedir_for_pc_file "\${prefix}" "${CMAKE_INSTALL_INCLUDEDIR}")
+foreach (d LIBDIR INCLUDEDIR)
+  string(TOLOWER "${d}" ld)
+  if (IS_ABSOLUTE "${CMAKE_INSTALL_${d}}")
+    set(${ld}_for_pc_file "${CMAKE_INSTALL_${d}}")
+  else ()
+    set(${ld}_for_pc_file "\${prefix}/${CMAKE_INSTALL_${d}}")
+  endif ()
+endforeach ()
 configure_file(getdns.pc.in getdns.pc @ONLY)
 
 # Installing.
