@@ -8326,6 +8326,9 @@ start_services(void)
 #ifdef RTCONFIG_CROND
 	start_cron();
 #endif
+#ifdef BLUECAVE
+	restart_leds();
+#endif
 #ifdef RTCONFIG_LETSENCRYPT
 	start_letsencrypt();
 #endif
@@ -13849,6 +13852,24 @@ _dprintf("test 2. turn off the USB power during %d seconds.\n", reset_seconds[re
 		lp55xx_leds_proc(LP55XX_ALL_LEDS_OFF, LP55XX_PREVIOUS_STATE);
 #endif
 	}
+#if defined(BLUECAVE)
+	else if (strcmp(script, "leds") == 0)
+	{
+		if(action & RC_SERVICE_START) restart_leds();
+	}
+	else if (strcmp(script, "leds_off") == 0)
+	{
+		leds_off();
+	}
+	else if (strcmp(script, "leds_on") == 0)
+	{
+		leds_on();
+	}
+	else if (strcmp(script, "leds_sched") == 0)
+	{
+		leds_sched_eval();
+	}
+#endif
 #if defined(BCM_BSD) || defined(LANTIQ_BSD)
 	else if (strcmp(script,"bsd") == 0)
 	{
@@ -16757,9 +16778,131 @@ void stop_usb_idle(void)
 #endif
 #endif
 #ifdef BLUECAVE
+/*
+ * Blue Cave NG: LED control.
+ *
+ * The light ring ("central" LED) is not an i2c/sysfs LED: it is selected by
+ * three GPIOs led_ctl_sig1..3 (42/8/1, one-hot brightness level 1..3, all low
+ * = off) and the status indicator by led_idr_sig1/2 (4 = red, 6 = blue).
+ * setCentralLedLv() (prebuilt ate-lantiq.o) and led_control() drive them;
+ * sw_devled (watchdog.c) owns the indicator, reset_led() the ring level.
+ *
+ * led_ctrl: 0 normal, 1 always off, 2 off during led_sched ("HHMM-HHMM").
+ * While LEDS_OFF_FLAG (tmpfs, gone after reboot) exists, reset_led() and
+ * sw_devled keep everything off; WPS/reset-button blinking still shows.
+ */
+int leds_forced_off(void)
+{
+	return f_exists(LEDS_OFF_FLAG);
+}
+
+void leds_apply_off(void)
+{
+	setCentralLedLv(0);
+	led_control(LED_INDICATOR_SIG1, LED_OFF);
+	led_control(LED_INDICATOR_SIG2, LED_OFF);
+#if defined(K3C)
+	led_control(LED_INDICATOR_SIG3, LED_OFF);
+#endif
+}
+
+void leds_off(void)
+{
+	if (!leds_forced_off())
+		logmessage("leds", "LEDs off");
+	f_write_string(LEDS_OFF_FLAG, "1", 0, 0);
+	leds_apply_off();
+}
+
+void leds_on(void)
+{
+	if (leds_forced_off())
+		logmessage("leds", "LEDs on");
+	unlink(LEDS_OFF_FLAG);
+	/* ring back to bc_ledLv; sw_devled restores the indicator itself */
+	reset_led();
+}
+
+/* led_sched "HHMM-HHMM" -> minutes since midnight; -1 if invalid/empty */
+static int led_sched_parse(int *start, int *end)
+{
+	int sh, sm, eh, em;
+
+	if (sscanf(nvram_safe_get("led_sched"), "%2d%2d-%2d%2d", &sh, &sm, &eh, &em) != 4)
+		return -1;
+	if (sh < 0 || sh > 23 || sm < 0 || sm > 59 || eh < 0 || eh > 23 || em < 0 || em > 59)
+		return -1;
+	*start = sh * 60 + sm;
+	*end = eh * 60 + em;
+	return (*start == *end) ? -1 : 0;
+}
+
+/* Put the LEDs in the state the schedule wants right now.
+ * Run by cron at both window edges, on the first NTP sync and on restart_leds.
+ * Does nothing until the clock is synced (ntp_ready). */
+void leds_sched_eval(void)
+{
+	int start, end, cur, off;
+	time_t now;
+	struct tm tm;
+
+	if (nvram_get_int("led_ctrl") != 2 || led_sched_parse(&start, &end) < 0)
+		return;
+	if (!nvram_match("ntp_ready", "1"))
+		return;
+
+	time(&now);
+	localtime_r(&now, &tm);
+	cur = tm.tm_hour * 60 + tm.tm_min;
+	if (start < end)
+		off = (cur >= start && cur < end);
+	else	/* window spans midnight */
+		off = (cur >= start || cur < end);
+
+	if (off)
+		leds_off();
+	else if (leds_forced_off())
+		leds_on();
+}
+
+/* restart_leds: (re)install the cron jobs and apply led_ctrl now */
+void restart_leds(void)
+{
+	int mode = nvram_get_int("led_ctrl");
+	int start, end;
+	char buf[64];
+
+	eval("cru", "d", "LedsOff");
+	eval("cru", "d", "LedsOn");
+
+	if (mode == 1) {
+		leds_off();
+		return;
+	}
+
+	if (mode == 2 && led_sched_parse(&start, &end) == 0) {
+		snprintf(buf, sizeof(buf), "%d %d * * * /sbin/service leds_sched", start % 60, start / 60);
+		eval("cru", "a", "LedsOff", buf);
+		snprintf(buf, sizeof(buf), "%d %d * * * /sbin/service leds_sched", end % 60, end / 60);
+		eval("cru", "a", "LedsOn", buf);
+		leds_sched_eval();
+		return;
+	}
+
+	/* normal (or schedule invalid): only touch the LEDs if we had them off,
+	 * so the stock boot sequence is left alone */
+	if (leds_forced_off())
+		leds_on();
+}
+
 void reset_led(void)
 {
 	int brightness_level = nvram_get_int("bc_ledLv");
+
+	if (leds_forced_off()) {
+		leds_apply_off();
+		return;
+	}
 	if(brightness_level < 0 || brightness_level > 3)
 		brightness_level = 2;
 	setCentralLedLv(brightness_level);

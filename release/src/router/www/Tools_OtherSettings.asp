@@ -22,6 +22,38 @@
 function initial() {
 	show_menu();
 	initConntrackValues();
+	initLedValues();
+}
+
+function pad2(n) {
+	return (n < 10 ? "0" : "") + n;
+}
+
+function fillTimeSelect(sel, max, step, cur) {
+	var i, seen = false;
+	sel.options.length = 0;
+	for (i = 0; i < max; i += step) {
+		sel.options[sel.options.length] = new Option(pad2(i), pad2(i));
+		if (i == cur) seen = true;
+	}
+	if (!seen && cur >= 0 && cur < max)
+		sel.options[sel.options.length] = new Option(pad2(cur), pad2(cur));
+	sel.value = pad2(cur);
+}
+
+function initLedValues() {
+	var m = /^(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(document.form.led_sched.value);
+	var t = m ? [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), parseInt(m[4], 10)] : [23, 0, 7, 0];
+	fillTimeSelect(document.form.led_off_h, 24, 1, t[0]);
+	fillTimeSelect(document.form.led_off_m, 60, 5, t[1]);
+	fillTimeSelect(document.form.led_on_h, 24, 1, t[2]);
+	fillTimeSelect(document.form.led_on_m, 60, 5, t[3]);
+	changeLedCtrl();
+}
+
+function changeLedCtrl() {
+	document.getElementById("led_sched_tr").style.display =
+		(document.form.led_ctrl.value == "2") ? "" : "none";
 }
 
 function initConntrackValues() {
@@ -64,6 +96,17 @@ function applyRule() {
 		document.form.tcp_last_ack.value + " 0";
 	document.form.ct_udp_timeout.value = document.form.udp_unreplied.value + " " + document.form.udp_assured.value;
 
+	if (document.form.led_ctrl.value == "2") {
+		var off = document.form.led_off_h.value + document.form.led_off_m.value;
+		var on = document.form.led_on_h.value + document.form.led_on_m.value;
+		if (off == on) {
+			alert("The LED off and on times must differ.");
+			document.form.led_on_h.focus();
+			return false;
+		}
+		document.form.led_sched.value = off + "-" + on;
+	}
+
 	showLoading();
 	document.form.submit();
 }
@@ -78,7 +121,7 @@ function applyRule() {
 <input type="hidden" name="next_page" value="Tools_OtherSettings.asp">
 <input type="hidden" name="modified" value="0">
 <input type="hidden" name="action_mode" value="apply">
-<input type="hidden" name="action_script" value="restart_conntrack">
+<input type="hidden" name="action_script" value="restart_conntrack;restart_leds">
 <input type="hidden" name="action_wait" value="5">
 <input type="hidden" name="first_time" value="">
 <input type="hidden" name="SystemCmd" value="">
@@ -86,6 +129,7 @@ function applyRule() {
 <input type="hidden" name="firmver" value="<% nvram_get("firmver"); %>">
 <input type="hidden" name="ct_tcp_timeout" value="<% nvram_get("ct_tcp_timeout"); %>">
 <input type="hidden" name="ct_udp_timeout" value="<% nvram_get("ct_udp_timeout"); %>">
+<input type="hidden" name="led_sched" value="<% nvram_get("led_sched"); %>">
 
 <table class="content" align="center" cellpadding="0" cellspacing="0">
   <tr>
@@ -212,6 +256,35 @@ function applyRule() {
 						<td>
 							<input type="radio" name="aae_disable_force" class="input" value="1" <% nvram_match_x("", "aae_disable_force", "1", "checked"); %>><#checkbox_Yes#>
 							<input type="radio" name="aae_disable_force" class="input" value="0" <% nvram_match_x("", "aae_disable_force", "0", "checked"); %>><#checkbox_No#>
+						</td>
+					</tr>
+				</table>
+				<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3"  class="FormTable">
+					<thead>
+						<tr>
+							<td colspan="2">LED control</td>
+						</tr>
+					</thead>
+					<tr>
+						<th>LEDs (light ring and status light)</th>
+						<td>
+							<select name="led_ctrl" class="input_option" onchange="changeLedCtrl();">
+								<option value="0" <% nvram_match("led_ctrl", "0", "selected"); %>>Normal</option>
+								<option value="1" <% nvram_match("led_ctrl", "1", "selected"); %>>Always off</option>
+								<option value="2" <% nvram_match("led_ctrl", "2", "selected"); %>>Off during the night schedule</option>
+							</select>
+						</td>
+					</tr>
+					<tr id="led_sched_tr" style="display:none;">
+						<th>Night schedule (router time)</th>
+						<td>
+							Off at
+							<select name="led_off_h" class="input_option"></select> :
+							<select name="led_off_m" class="input_option"></select>
+							&nbsp;&nbsp;On at
+							<select name="led_on_h" class="input_option"></select> :
+							<select name="led_on_m" class="input_option"></select>
+							<br><span>Takes effect once the router clock is synced (NTP). The WPS / reset button still blinks the status light.</span>
 						</td>
 					</tr>
 				</table>

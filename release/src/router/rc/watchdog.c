@@ -4425,7 +4425,7 @@ void led_stop(int sig)
 	indicator_rush_counts = -1;
 
 	led_control(LED_INDICATOR_SIG1, LED_OFF); //turn off RED led
-	if (!nvram_get_int("wave_ready"))
+	if (!nvram_get_int("wave_ready") && !leds_forced_off())
 		led_control(LED_INDICATOR_SIG2, LED_ON); //turn on BLUE led
 	else
 		led_control(LED_INDICATOR_SIG2, LED_OFF); //turn off BLUE led
@@ -4453,6 +4453,26 @@ void bluecave_ledbh_central()
 		notify_rc("reset_led");
 		central_rush_counts = -1;
 	}
+}
+
+/* Blue Cave NG: LEDs switched off by led_ctrl/led_sched (services.c).
+ * Keep them off, re-asserting every 5 s in case a GPIO got reset. */
+static int bluecave_leds_off_hold(void)
+{
+	static time_t last;
+	time_t now;
+
+	if (!leds_forced_off())
+		return 0;
+
+	now = time(NULL);
+	if (now - last >= 5 || now < last) {
+		leds_apply_off();
+		last = now;
+	}
+	/* force the indicator to be re-applied once LEDs are back on */
+	indicator_no_internet_red_old = -1;
+	return 1;
 }
 
 void bluecave_ledbh_indicator()
@@ -4531,6 +4551,9 @@ void bluecave_ledbh_indicator()
 
 		case CASE_NONE:
 		default:
+
+			if (bluecave_leds_off_hold())
+				break;
 
 			// regular checking WAN status
 			if(!nvram_match("link_internet", "2")) {

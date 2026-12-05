@@ -1437,6 +1437,8 @@ struct nvram_tuple router_defaults[] = {
 #endif // RTCONFIG_DUALWAN
 #ifdef BLUECAVE
 	{ "bc_ledLv", "2", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// Central led control
+	{ "led_ctrl", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: 0 normal, 1 LEDs off, 2 off during led_sched
+	{ "led_sched", "2300-0700", CKN_STR16, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: LEDs-off window HHMM-HHMM
 #endif
 #ifdef LANTIQ_BSD
         { "smart_connect_x", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },       /* Disable Band Steer Daemon */

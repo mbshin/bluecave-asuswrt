@@ -70,6 +70,11 @@ static void ntp_service()
 
 		setup_timezone();
 
+#ifdef BLUECAVE
+		/* clock is valid now: put the LEDs in the scheduled state */
+		if (nvram_get_int("led_ctrl") == 2)
+			notify_rc("leds_sched");
+#endif
 #ifdef RTCONFIG_DNSPRIVACY
 		if (nvram_get_int("dnspriv_enable"))
 			notify_rc("restart_stubby");

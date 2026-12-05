@@ -282,6 +282,15 @@ extern int chk_envrams_proc(void);
 extern int ate_run_arpstrom(void);
 #ifdef BLUECAVE
 extern int setCentralLedLv(int lv);
+/* services.c: Blue Cave NG LED control (led_ctrl / led_sched) */
+#define LEDS_OFF_FLAG	"/tmp/.leds_off"
+extern void reset_led(void);
+extern int leds_forced_off(void);
+extern void leds_apply_off(void);
+extern void leds_off(void);
+extern void leds_on(void);
+extern void leds_sched_eval(void);
+extern void restart_leds(void);
 #endif
 extern int ate_get_fw_upgrade_state(void);
 extern void set_IpAddr_Lan(const char *);
