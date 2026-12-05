@@ -14854,7 +14854,8 @@ _dprintf("nat_rule: the nat rule file was not ready. wait %d seconds...\n", retr
 	nvram_set_int("nat_state", NAT_STATE_NORMAL);
 
 #ifdef RTCONFIG_WIREGUARD
-	/* the restore dropped the WireGuard client NAT chains */
+	/* the restore dropped the WireGuard server masquerade and the client NAT chains */
+	wireguard_firewall();
 	wgc_firewall();
 #endif
 
