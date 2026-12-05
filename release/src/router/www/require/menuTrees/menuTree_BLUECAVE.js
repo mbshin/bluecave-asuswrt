@@ -451,6 +451,9 @@ define(function(){
 				var retArray = [];
 
 				/* By RC Support */
+				if (!softcenter_support){
+					retArray.push("Softcenter.asp");
+				}
 				if (!smartdns_support){
 					retArray.push("Advanced_SmartDNS_Content.asp");
 				}
