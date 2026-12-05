@@ -225,6 +225,41 @@ end:
 	return ret;
 }
 
+/* NG: rate in kbit as written by the web UI (Mbps * 1024): digits with
+ * at most one '.'; it is pasted into the /tmp/qos shell script. */
+static int valid_rate(const char *s)
+{
+	int dot = 0, digits = 0;
+
+	for (; *s; s++) {
+		if (isdigit((unsigned char)*s))
+			digits++;
+		else if (*s == '.' && !dot)
+			dot = 1;
+		else
+			return 0;
+	}
+	return digits > 0;
+}
+
+/* NG: exactly xx:xx:xx:xx:xx:xx */
+static int valid_mac(const char *s)
+{
+	int i;
+
+	if (strlen(s) != 17)
+		return 0;
+	for (i = 0; i < 17; i++) {
+		if (i % 3 == 2) {
+			if (s[i] != ':')
+				return 0;
+		}
+		else if (!isxdigit((unsigned char)s[i]))
+			return 0;
+	}
+	return 1;
+}
+
 /*
 	address_format_checker:
 	1. unknown
@@ -244,7 +279,7 @@ static void address_format_checker(int *type, char *old, char *new, int len)
 
 	// mac format
 	g = buf = strdup(old);
-	if (sscanf(g, "%02X:%02X:%02X:%02X:%02X:%02X",&s[0],&s[1],&s[2],&s[3],&s[4],&s[5]) == 6) {
+	if (valid_mac(g) && sscanf(g, "%02X:%02X:%02X:%02X:%02X:%02X",&s[0],&s[1],&s[2],&s[3],&s[4],&s[5]) == 6) {
 #ifdef RTCONFIG_AMAS
 		QOSLOG("address_format_checker");
 		if (amas_lib_device_ip_query(old, new)) {
@@ -1283,7 +1318,9 @@ static int add_bandwidth_limiter_rules(char *pcWANIF)
 		foreach(wlv, nvram_safe_get(strcat_r(prefix, "vifnames", tmp)), next2) {
 
 			if(nvram_get_int(strcat_r(wlv, "_bss_enabled", tmp)) && 
-			   nvram_get_int(strcat_r(wlv, "_bw_enabled" , tmp))) {
+			   nvram_get_int(strcat_r(wlv, "_bw_enabled" , tmp)) &&
+			   valid_rate(nvram_safe_get(strcat_r(wlv, "_bw_dl", tmp))) &&
+			   valid_rate(nvram_safe_get(strcat_r(wlv, "_bw_ul", tmp)))) {
 				
 				get_wlxy_ifname(i, j, wl_if);
 				if(get_model()==MODEL_RTAC87U && (i == 1)) {
@@ -1375,6 +1412,7 @@ static int start_bandwidth_limiter(void)
 		if ((p = strsep(&g, "<")) == NULL) break;
 		if ((vstrsep(p, ">", &enable, &addr, &dlc, &upc, &prio)) != 5) continue;
 		if (!strcmp(enable, "0")) continue;
+		if (!valid_rate(dlc) || !valid_rate(upc)) continue;
 
 		address_format_checker(&addr_type, addr, addr_new, sizeof(addr_new));
 		class = safe_atoi(prio) + INITIAL_MARKNUM;
@@ -1436,7 +1474,9 @@ static int start_bandwidth_limiter(void)
 		foreach(wlv, nvram_safe_get(strcat_r(prefix, "vifnames", tmp)), next2) {
 
 			if(nvram_get_int(strcat_r(wlv, "_bss_enabled", tmp)) && 
-			   nvram_get_int(strcat_r(wlv, "_bw_enabled" , tmp))) {
+			   nvram_get_int(strcat_r(wlv, "_bw_enabled" , tmp)) &&
+			   valid_rate(nvram_safe_get(strcat_r(wlv, "_bw_dl", tmp))) &&
+			   valid_rate(nvram_safe_get(strcat_r(wlv, "_bw_ul", tmp)))) {
 				
 				get_wlxy_ifname(i, j, wl_if);
 				if(get_model()==MODEL_RTAC87U && (i == 1)) {
