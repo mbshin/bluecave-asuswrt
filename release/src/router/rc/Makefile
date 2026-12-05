@@ -327,7 +327,7 @@ endif
 
 OBJS += swrt.o
 ifeq ($(RTCONFIG_WIREGUARD),y)
-OBJS += wireguard.o
+OBJS += wireguard.o wgclient.o
 endif
 
 ifeq ($(RTCONFIG_DNSFILTER),y)

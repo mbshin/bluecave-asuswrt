@@ -24967,6 +24967,43 @@ ej_get_dnsprivacy_presets(int eid, webs_t wp, int argc, char_t **argv)
 }
 #endif
 
+#ifdef RTCONFIG_WIREGUARD
+/* WireGuard client status for the VPN page (ajax_wgc_status.asp):
+ * {"state":"1","now":<s>,"hs":<last handshake, s>,"rx":<bytes>,"tx":<bytes>,"ep":"a.b.c.d:port"}
+ * from `wg show wgc1 dump`; the interface line (private key) is skipped */
+static int
+ej_get_wgc_status(int eid, webs_t wp, int argc, char_t **argv)
+{
+	FILE *fp;
+	char line[512], ep[64] = "", *f[9], *p, *save;
+	unsigned long long hs = 0, rx = 0, tx = 0;
+	int n, lineno = 0;
+	size_t i;
+
+	if (d_exists("/sys/class/net/wgc1") && (fp = popen("/usr/sbin/wg show wgc1 dump 2>/dev/null", "r")) != NULL) {
+		while (fgets(line, sizeof(line), fp)) {
+			if (lineno++ != 1)
+				continue;	/* line 0: interface, 1: the peer */
+			for (n = 0, p = strtok_r(line, "\t\r\n", &save); p && n < 9; p = strtok_r(NULL, "\t\r\n", &save))
+				f[n++] = p;
+			if (n < 8)
+				continue;
+			/* pubkey psk endpoint allowed-ips handshake rx tx keepalive */
+			strlcpy(ep, f[2], sizeof(ep));
+			for (i = 0; ep[i]; i++)
+				if (!isxdigit((unsigned char) ep[i]) && !strchr(".:[]()", ep[i]))
+					ep[i] = '_';
+			hs = strtoull(f[4], NULL, 10);
+			rx = strtoull(f[5], NULL, 10);
+			tx = strtoull(f[6], NULL, 10);
+		}
+		pclose(fp);
+	}
+	return websWrite(wp, "{\"state\":\"%d\",\"now\":%lu,\"hs\":%llu,\"rx\":%llu,\"tx\":%llu,\"ep\":\"%s\"}",
+		nvram_get_int("wgc1_state"), (unsigned long) time(NULL), hs, rx, tx, ep);
+}
+#endif
+
 struct ej_handler ej_handlers[] = {
 	{ "nvram_get", ej_nvram_get},
 	{ "nvram_default_get", ej_nvram_default_get},
@@ -25361,6 +25398,9 @@ struct ej_handler ej_handlers[] = {
 #endif
 #ifdef RTCONFIG_DNSPRIVACY
 	{ "get_dnsprivacy_presets", ej_get_dnsprivacy_presets },
+#endif
+#ifdef RTCONFIG_WIREGUARD
+	{ "get_wgc_status", ej_get_wgc_status },
 #endif
 	{ NULL, NULL }
 };

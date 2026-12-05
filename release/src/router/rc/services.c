@@ -13035,6 +13035,11 @@ check_ddr_done:
 		if(action & RC_SERVICE_STOP) stop_wireguard();
 		if(action & RC_SERVICE_START) start_wireguard();
 	}
+	else if (strcmp(script, "wgc") == 0)
+	{
+		if(action & RC_SERVICE_STOP) stop_wgc();
+		if(action & RC_SERVICE_START) start_wgc();
+	}
 #endif
 #ifdef RTCONFIG_DHCP_OVERRIDE
 	else if (strcmp(script, "dhcpd") == 0)
@@ -14847,6 +14852,11 @@ _dprintf("nat_rule: the nat rule file was not ready. wait %d seconds...\n", retr
 		return nvram_get_int("nat_state");
 
 	nvram_set_int("nat_state", NAT_STATE_NORMAL);
+
+#ifdef RTCONFIG_WIREGUARD
+	/* the restore dropped the WireGuard client NAT chains */
+	wgc_firewall();
+#endif
 
 	setup_ct_timeout(TRUE);
 	setup_udp_timeout(TRUE);

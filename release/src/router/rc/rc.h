@@ -938,6 +938,13 @@ extern void write_extra_filter(FILE *fp);
 extern void start_wireguard(void);
 extern void stop_wireguard(void);
 extern void wireguard_firewall(void);
+extern int wireguard_load_module(void);
+/* wgclient.c */
+extern void start_wgc(void);
+extern void stop_wgc(void);
+extern void wgc_firewall(void);
+extern void wgc_refresh(void);
+extern void wgc_wan_up(void);
 #endif
 #ifdef RTCONFIG_IPV6
 extern void write_extra_filter6(FILE *fp);

@@ -6262,6 +6262,7 @@ int start_firewall(int wanunit, int lanunit)
 
 #ifdef RTCONFIG_WIREGUARD
 	wireguard_firewall();
+	wgc_firewall();
 #endif
 
 	/* Assuming wan interface doesn't change */

@@ -209,6 +209,11 @@ if(debug) printf("test 12. cmd=%s.\n", cmd);
 		}
 	}
 
+#ifdef RTCONFIG_WIREGUARD
+	/* the flush above dropped the WireGuard client rules */
+	wgc_refresh();
+#endif
+
 if(debug) printf("test 26. route flush cache.\n");
 	system("ip route flush cache");
 
@@ -2727,6 +2732,10 @@ wan_up(const char *pwan_ifname)
 	if((nvram_match("vpnc_proto", "pptp") || nvram_match("vpnc_proto", "l2tp")) && nvram_match("vpnc_auto_conn", "1"))
 		start_vpnc();
 #endif
+#endif
+
+#ifdef RTCONFIG_WIREGUARD
+	wgc_wan_up();
 #endif
 
 #if defined(RTCONFIG_PPTPD) || defined(RTCONFIG_ACCEL_PPTPD)

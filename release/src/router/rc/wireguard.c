@@ -64,7 +64,7 @@ static const char *wg_addr(void)
 	return *a ? a : "10.6.0.1/24";
 }
 
-static int wg_load_module(void)
+int wireguard_load_module(void)
 {
 	struct utsname u;
 	char path[128];
@@ -331,7 +331,7 @@ void start_wireguard(void)
 	if (!wg_enabled())
 		return;
 
-	if (wg_load_module() != 0) {
+	if (wireguard_load_module() != 0) {
 		logmessage("WireGuard", "can't load wireguard.ko");
 		return;
 	}
@@ -358,6 +358,7 @@ void start_wireguard(void)
 	wg_add_peer_routes();
 	wg_firewall_rules(1);
 	nvram_set("wgs_state", "1");
+	wgc_refresh();	/* the client copies the main table, peer routes included */
 
 	logmessage("WireGuard", "server up on %s, UDP port %s", wg_addr(), port);
 }
