@@ -8648,6 +8648,9 @@ start_services(void)
 #ifdef BLUECAVE
 	restart_leds();
 #endif
+#ifdef RTCONFIG_LANTIQ
+	restart_health();
+#endif
 #ifdef RTCONFIG_LETSENCRYPT
 	start_letsencrypt();
 #endif
@@ -14207,6 +14210,12 @@ _dprintf("test 2. turn off the USB power during %d seconds.\n", reset_seconds[re
 	else if (strcmp(script, "leds_sched") == 0)
 	{
 		leds_sched_eval();
+	}
+#endif
+#ifdef RTCONFIG_LANTIQ
+	else if (strcmp(script, "health") == 0)
+	{
+		if(action & RC_SERVICE_START) restart_health();
 	}
 #endif
 #if defined(BCM_BSD) || defined(LANTIQ_BSD)

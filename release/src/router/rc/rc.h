@@ -292,6 +292,11 @@ extern void leds_on(void);
 extern void leds_sched_eval(void);
 extern void restart_leds(void);
 #endif
+#ifdef RTCONFIG_LANTIQ
+/* health.c: Blue Cave NG health history (Tools -> Health) */
+extern int health_sample_main(int argc, char *argv[]);
+extern void restart_health(void);
+#endif
 extern int ate_get_fw_upgrade_state(void);
 extern void set_IpAddr_Lan(const char *);
 extern void get_IpAddr_Lan();

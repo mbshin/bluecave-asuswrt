@@ -311,6 +311,7 @@ OBJS += obd-alpine.o
 endif
 else ifeq ($(RTCONFIG_LANTIQ),y)
 OBJS += init-lantiq.o lantiq.o ate-lantiq.o lantiq-wave.o
+OBJS += health.o
 OBJS += $(if $(wildcard sysdeps/wps-lantiq.c),wps-lantiq.o,prebuild/wps-lantiq.o)
 ifeq ($(RTCONFIG_AMAS),y)
 OBJS += $(if $(wildcard sysdeps/lantiq/obd-lantiq.c),obd-lantiq.o,prebuild/obd-lantiq.o)
@@ -777,6 +778,7 @@ ifeq ($(RTCONFIG_LANTIQ),y)
 	@cd $(INSTALLDIR)/sbin && ln -sf rc set_usb2_to_usb3
 	@cd $(INSTALLDIR)/sbin && ln -sf rc update_client
 	@cd $(INSTALLDIR)/sbin && ln -sf rc start_repeater
+	@cd $(INSTALLDIR)/sbin && ln -sf rc health_sample
 endif
 ifneq ($(RTCONFIG_QCA)$(RTCONFIG_RALINK)$(RTCONFIG_ALPINE)$(RTCONFIG_LANTIQ),y)
 	@cd $(INSTALLDIR)/sbin && ln -sf rc watchdog02

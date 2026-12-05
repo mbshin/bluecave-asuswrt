@@ -6090,6 +6090,31 @@ static int get_cpu_temperature(int eid, webs_t wp, int argc, char_t **argv)
 }
 #endif
 
+#ifdef RTCONFIG_LANTIQ
+/* bluecave-ng: Tools -> Health. Writes the sampler ring buffer (rc/health.c)
+ * verbatim, keeping only the characters a sample line can contain. */
+static int ej_health_data(int eid, webs_t wp, int argc, char_t **argv)
+{
+	FILE *fp;
+	char buf[1024];
+	size_t n, i, j;
+	int ret = 0;
+
+	if ((fp = fopen("/tmp/health/health.csv", "r")) == NULL)
+		return 0;
+	while ((n = fread(buf, 1, sizeof(buf) - 1, fp)) > 0) {
+		for (i = j = 0; i < n; i++) {
+			if (isalnum((unsigned char)buf[i]) || (buf[i] && strchr(",.-_\n", buf[i])))
+				buf[j++] = buf[i];
+		}
+		buf[j] = 0;
+		ret += websWrite(wp, "%s", buf);
+	}
+	fclose(fp);
+	return ret;
+}
+#endif
+
 static int get_machine_name(int eid, webs_t wp, int argc, char_t **argv)
 {
 	int ret = 0;
@@ -25093,6 +25118,9 @@ struct ej_handler ej_handlers[] = {
 #if defined(RTCONFIG_BCMARM) || defined(RTCONFIG_LANTIQ) || defined(RTCONFIG_QCA) || defined(RTCONFIG_RALINK)
 	{ "get_cpu_temperature", get_cpu_temperature},
 #endif
+#ifdef RTCONFIG_LANTIQ
+	{ "health_data", ej_health_data},
+#endif
 	{ "get_machine_name" , get_machine_name},
 	{ "dhcp_leases", ej_dhcp_leases},
 	{ "get_arp_table", ej_get_arp_table},
@@ -25663,6 +25691,10 @@ struct AiMesh_whitelist AiMesh_whitelists[] = {
 	{"Tools_Sysinfo.asp", NULL},
 	{"ajax_coretmp.asp", NULL},
 	{"ajax_sysinfo.asp", NULL},
+#ifdef RTCONFIG_LANTIQ
+	{"Tools_Health.asp", NULL},
+	{"ajax_health.asp", NULL},
+#endif
 	{"update_clients.asp", NULL},
 	{"ajax_status.xml", NULL },
 	{"ajax_ethernet_ports.asp", NULL },
