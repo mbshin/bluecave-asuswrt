@@ -36,6 +36,33 @@ extern uint32 global_client_caps;
 extern struct current_user current_user;
 extern BOOL global_encrypted_passwords_negotiated;
 
+/*
+ * NG14 backport of CVE-2017-12163 and CVE-2022-32742 (SMB1 write requests
+ * whose byte count exceeds the data the client sent wrote server memory into
+ * the file). Upstream checks numtowrite against smbreq_bufrem() (and hardened
+ * that macro against p beyond the buffer in 2022); 3.0.x has no smb_request,
+ * so check against the SMB data block (bcc was validated against the packet
+ * size in construct_reply) or, for offset-addressed data, against smb_len
+ * like reply_write_and_X() already does.
+ */
+static size_t ng_smb_bufrem(char *inbuf, const char *p)
+{
+	const char *b = smb_buf(inbuf);
+	size_t len = smb_buflen(inbuf);
+
+	if (p < b || (size_t)(p - b) > len) {
+		return 0;
+	}
+	return len - (size_t)(p - b);
+}
+
+static BOOL ng_smb_off_ok(char *inbuf, size_t off, size_t n)
+{
+	size_t smblen = smb_len(inbuf);
+
+	return off <= smblen && n <= smblen - off;
+}
+
 /****************************************************************************
  Ensure we check the path in *exactly* the same way as W2K for a findfirst/findnext
  path or anything including wildcards.
@@ -2771,6 +2798,13 @@ int reply_writebraw(connection_struct *conn, char *inbuf,char *outbuf, int size,
 		data = smb_base(inbuf) + SVAL(inbuf, smb_vwv11);
 	}
 
+	if ((Protocol <= PROTOCOL_COREPLUS) ?
+	    (numtowrite > ng_smb_bufrem(inbuf, data)) :
+	    !ng_smb_off_ok(inbuf, SVAL(inbuf, smb_vwv11), numtowrite)) {
+		END_PROFILE(SMBwritebraw);
+		return ERROR_NT(NT_STATUS_INVALID_PARAMETER);
+	}
+
 	/* force the error type */
 	SCVAL(inbuf,smb_com,SMBwritec);
 	SCVAL(outbuf,smb_com,SMBwritec);
@@ -2906,6 +2940,11 @@ int reply_writeunlock(connection_struct *conn, char *inbuf,char *outbuf,
 	startpos = IVAL_TO_SMB_OFF_T(inbuf,smb_vwv2);
 	data = smb_buf(inbuf) + 3;
   
+	if (numtowrite > ng_smb_bufrem(inbuf, data)) {
+		END_PROFILE(SMBwriteunlock);
+		return ERROR_NT(NT_STATUS_INVALID_PARAMETER);
+	}
+
 	if (numtowrite && is_locked(fsp,(uint32)SVAL(inbuf,smb_pid),(SMB_BIG_UINT)numtowrite,(SMB_BIG_UINT)startpos, WRITE_LOCK)) {
 		END_PROFILE(SMBwriteunlock);
 		return ERROR_DOS(ERRDOS,ERRlock);
@@ -2991,6 +3030,11 @@ int reply_write(connection_struct *conn, char *inbuf,char *outbuf,int size,int d
 	startpos = IVAL_TO_SMB_OFF_T(inbuf,smb_vwv2);
 	data = smb_buf(inbuf) + 3;
   
+	if (numtowrite > ng_smb_bufrem(inbuf, data)) {
+		END_PROFILE(SMBwrite);
+		return ERROR_NT(NT_STATUS_INVALID_PARAMETER);
+	}
+
 	if (is_locked(fsp,(uint32)SVAL(inbuf,smb_pid),(SMB_BIG_UINT)numtowrite,(SMB_BIG_UINT)startpos, WRITE_LOCK)) {
 		END_PROFILE(SMBwrite);
 		return ERROR_DOS(ERRDOS,ERRlock);
@@ -3508,6 +3552,11 @@ int reply_writeclose(connection_struct *conn,
 	mtime = convert_time_t_to_timespec(srv_make_unix_date3(inbuf+smb_vwv4));
 	data = smb_buf(inbuf) + 1;
   
+	if (numtowrite > ng_smb_bufrem(inbuf, data)) {
+		END_PROFILE(SMBwriteclose);
+		return ERROR_NT(NT_STATUS_INVALID_PARAMETER);
+	}
+
 	if (numtowrite && is_locked(fsp,(uint32)SVAL(inbuf,smb_pid),(SMB_BIG_UINT)numtowrite,(SMB_BIG_UINT)startpos, WRITE_LOCK)) {
 		END_PROFILE(SMBwriteclose);
 		return ERROR_DOS(ERRDOS,ERRlock);
@@ -3878,6 +3927,11 @@ int reply_printwrite(connection_struct *conn, char *inbuf,char *outbuf, int dum_
 	numtowrite = SVAL(smb_buf(inbuf),1);
 	data = smb_buf(inbuf) + 3;
   
+	if (numtowrite > ng_smb_bufrem(inbuf, data)) {
+		END_PROFILE(SMBsplwr);
+		return ERROR_NT(NT_STATUS_INVALID_PARAMETER);
+	}
+
 	if (write_file(fsp,data,-1,numtowrite) != numtowrite) {
 		END_PROFILE(SMBsplwr);
 		return(UNIXERROR(ERRHRD,ERRdiskfull));
@@ -6006,6 +6060,11 @@ int reply_writebmpx(connection_struct *conn, char *inbuf,char *outbuf, int size,
 
 	data = smb_base(inbuf) + smb_doff;
 
+	if (!ng_smb_off_ok(inbuf, smb_doff, numtowrite)) {
+		END_PROFILE(SMBwriteBmpx);
+		return ERROR_NT(NT_STATUS_INVALID_PARAMETER);
+	}
+
 	/* If this fails we need to send an SMBwriteC response,
 		not an SMBwritebmpx - set this up now so we don't forget */
 	SCVAL(outbuf,smb_com,SMBwritec);
@@ -6113,6 +6172,11 @@ int reply_writebs(connection_struct *conn, char *inbuf,char *outbuf, int dum_siz
 	smb_doff = SVAL(inbuf,smb_vwv7);
 
 	data = smb_base(inbuf) + smb_doff;
+
+	if (!ng_smb_off_ok(inbuf, smb_doff, numtowrite)) {
+		END_PROFILE(SMBwriteBs);
+		return ERROR_NT(NT_STATUS_INVALID_PARAMETER);
+	}
 
 	/* We need to send an SMBwriteC response, not an SMBwritebs */
 	SCVAL(outbuf,smb_com,SMBwritec);
