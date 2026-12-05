@@ -525,6 +525,10 @@ define(function(){
 				if(noftp_support){
 					retArray.push("Advanced_AiDisk_ftp.asp");
 				}
+
+				if(!timemachine_support){
+					retArray.push("Advanced_TimeMachine.asp");
+				}
 				
 				if(!dualWAN_support){
 					retArray.push("Advanced_WANPort_Content.asp");
