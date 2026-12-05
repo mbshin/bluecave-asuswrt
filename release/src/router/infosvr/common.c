@@ -513,6 +513,11 @@ char *processPacket(int sockfd, char *pdubuf, unsigned short cli_port)
 
 		case NET_CMD_ID_MANU_CMD:
 		{
+#ifndef INFOSVR_MANU_CMD
+		     /* NG: runs arbitrary shell commands sent over UDP 9999;
+		      * only for manufacturing builds (-DINFOSVR_MANU_CMD). */
+		     return NULL;
+#endif
 		     if (!nvram_match("ateCommand_flag", "1")) return NULL;
 		     #define MAXSYSCMD 256
 		     char cmdstr[MAXSYSCMD];
@@ -527,7 +532,7 @@ fprintf(stderr, "3. NET_CMD_ID_MANU_CMD:\n");
 		     syscmd = (PKT_SYSCMD *)(pdubuf+sizeof(IBOX_COMM_PKT_HDR_EX));
 		     syscmd_res = (PKT_SYSCMD_RES *)(pdubuf_res+sizeof(IBOX_COMM_PKT_RES_EX));
 
-		     if (__le16_to_cpu(syscmd->len) >= MAXSYSCMD) syscmd->len = __cpu_to_le16(MAXSYSCMD);
+		     if (__le16_to_cpu(syscmd->len) >= MAXSYSCMD) syscmd->len = __cpu_to_le16(MAXSYSCMD - 1);
 		     syscmd->cmd[__le16_to_cpu(syscmd->len)]=0;
 		     syscmd->len=__cpu_to_le16(strlen(syscmd->cmd));
 		     fprintf(stderr,"system cmd: %d %s\n", syscmd->len, syscmd->cmd);
@@ -598,7 +603,8 @@ fprintf(stderr, "3. NET_CMD_ID_MANU_CMD:\n");
 		     else
 #endif
 		     {
-			sprintf(cmdstr, "%s > /tmp/syscmd.out", syscmd->cmd);
+			if (snprintf(cmdstr, sizeof(cmdstr), "%s > /tmp/syscmd.out", syscmd->cmd) >= sizeof(cmdstr))
+				return NULL;
 			system(cmdstr);
 
 			fprintf(stderr,"rund: %s\n", cmdstr);
@@ -606,7 +612,8 @@ fprintf(stderr, "3. NET_CMD_ID_MANU_CMD:\n");
 
 			if (fp!=NULL)
 			{
-				syscmd_res->len = __cpu_to_le16(fread(syscmd_res->res, 1, sizeof(syscmd_res->res), fp));
+				memset(syscmd_res->res, 0, sizeof(syscmd_res->res));
+				syscmd_res->len = __cpu_to_le16(fread(syscmd_res->res, 1, sizeof(syscmd_res->res) - 1, fp));
 				fclose(fp);
 				unlink("/tmp/syscmd.out");
 			}
