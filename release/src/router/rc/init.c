@@ -1668,6 +1668,21 @@ misc_defaults(int restore_defaults)
 #endif
 	nvram_unset("ateCommand_flag");
 	nvram_unset("ateUpgarde_flag");
+#if defined(RTCONFIG_IFTTT) || defined(RTCONFIG_ALEXA)
+	/* NG: an empty ifttt_token is accepted by check_ifttt_token()
+	 * (CVE-2021-32030); never leave it empty. */
+	if (!*nvram_safe_get("ifttt_token")) {
+		unsigned char rnd[15];
+		char tok[sizeof(rnd) * 2 + 1];
+		int i;
+
+		if (f_read("/dev/urandom", rnd, sizeof(rnd)) == sizeof(rnd)) {
+			for (i = 0; i < sizeof(rnd); i++)
+				snprintf(tok + i * 2, 3, "%02x", rnd[i]);
+			nvram_set("ifttt_token", tok);
+		}
+	}
+#endif
 
 #ifdef RTCONFIG_VPNC
 	nvram_set_int("vpnc_state_t", 0);
