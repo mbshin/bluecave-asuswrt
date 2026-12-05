@@ -24922,6 +24922,51 @@ static int ej_get_sw_mode(int eid, webs_t wp, int argc, char **argv) {
 	return 0;
 }
 
+#ifdef RTCONFIG_DNSPRIVACY
+/* DoT server presets for the WAN page, from /rom/dot-servers.dat (Merlin):
+ * one JS array per line, [label] for a group, [name,addr,port,host,spki] */
+static int
+ej_get_dnsprivacy_presets(int eid, webs_t wp, int argc, char_t **argv)
+{
+	FILE *fp;
+	char buf[256], *type, *ptr, *item, *lsep, *fsep, *c;
+	int ret = 0;
+
+	if (ejArgs(argc, argv, "%s", &type) < 1) {
+		websError(wp, 400, "Insufficient args\n");
+		return -1;
+	}
+	if (strcmp(type, "dot") != 0) {
+		websError(wp, 400, "Invalid argument\n");
+		return -1;
+	}
+
+	if (!(fp = fopen("/rom/dot-servers.dat", "r")))
+		return 0;
+
+	for (lsep = ""; (ptr = fgets(buf, sizeof(buf), fp)) != NULL;) {
+		ptr = strsep(&ptr, "#\r\n");
+		if (*ptr == '\0')
+			continue;
+
+		ret += websWrite(wp, "%s[", lsep);
+		for (fsep = ""; (item = strsep(&ptr, ",")) != NULL;) {
+			/* keep the JS string literal intact */
+			for (c = item; *c; c++)
+				if (*c == '"' || *c == '\\' || *c == '<' || *c == '>')
+					*c = '_';
+			ret += websWrite(wp, "%s\"%s\"", fsep, item);
+			fsep = ",";
+		}
+		ret += websWrite(wp, "]");
+		lsep = ",";
+	}
+	fclose(fp);
+
+	return ret;
+}
+#endif
+
 struct ej_handler ej_handlers[] = {
 	{ "nvram_get", ej_nvram_get},
 	{ "nvram_default_get", ej_nvram_default_get},
@@ -25313,6 +25358,9 @@ struct ej_handler ej_handlers[] = {
 	{ "dbus_get", ej_dbus_get},
 	{ "dbus_get_def", ej_dbus_get_def},
 	{ "dbus_match", ej_dbus_match},
+#endif
+#ifdef RTCONFIG_DNSPRIVACY
+	{ "get_dnsprivacy_presets", ej_get_dnsprivacy_presets },
 #endif
 	{ NULL, NULL }
 };

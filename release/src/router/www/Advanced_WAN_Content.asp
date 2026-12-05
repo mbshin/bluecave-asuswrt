@@ -67,6 +67,23 @@ if(yadns_support){
 	var yadns_mode = '<% nvram_get("yadns_mode"); %>';
 }
 
+/* DNS Privacy (DNS-over-TLS via stubby), after Asuswrt-Merlin 384 */
+if(dnspriv_support){
+	var dot_servers_array = [<% get_dnsprivacy_presets("dot"); %>];
+	var dnspriv_orig = {
+		enable: '<% nvram_get("dnspriv_enable"); %>',
+		profile: '<% nvram_get("dnspriv_profile"); %>',
+		rulelist: '<% nvram_get("dnspriv_rulelist"); %>'
+	};
+	var dnspriv_rules = [];	/* [address, port, tls hostname, spki] */
+	dnspriv_orig.rulelist.split('&#60').forEach(function(r, i){
+		if(i == 0 || r == "") return;
+		var f = r.split('&#62');
+		while(f.length < 4) f.push("");
+		dnspriv_rules.push(f.slice(0, 4));
+	});
+}
+
 var pppoe_username = decodeURIComponent('<% nvram_char_to_ascii("", "wan_pppoe_username"); %>');
 var pppoe_password = decodeURIComponent('<% nvram_char_to_ascii("", "wan_pppoe_passwd"); %>');
 
@@ -104,6 +121,28 @@ function initial(){
 			document.getElementById("yadns_hint").style.display = "";
 			document.getElementById("yadns_hint").innerHTML = "<span><#YandexDNS_settings_hint#></span>";
 		}
+	}
+
+	if(dnspriv_support){
+		document.getElementById("dnspriv_enable_tr").style.display = "";
+		build_dot_server_presets();
+		change_dnspriv_enable(document.form.dnspriv_enable.value);
+
+		var dhcp_dns1 = '<% nvram_get("dhcp_dns1_x"); %>';
+		var dhcp_dns2 = '<% nvram_get("dhcp_dns2_x"); %>';
+		var lan_ipaddr = '<% nvram_get("lan_ipaddr"); %>';
+		if ((dhcp_dns1 != "" && dhcp_dns1 != lan_ipaddr) ||
+		    (dhcp_dns2 != "" && dhcp_dns2 != lan_ipaddr))
+			document.getElementById("dhcpdns_hint_dnspriv").style.display = "";
+		if (dnsfilter_support && '<% nvram_get("dnsfilter_enable_x"); %>' == "1")
+			document.getElementById("dnsfilter_hint_dnspriv").style.display = "";
+		if (smartdns_support && '<% nvram_get("smartdns_enable"); %>' == "1")
+			document.getElementById("smartdns_hint_dnspriv").style.display = "";
+	}
+	else{
+		document.form.dnspriv_enable.disabled = true;
+		document.form.dnspriv_profile[0].disabled = true;
+		document.form.dnspriv_profile[1].disabled = true;
 	}
 
 	if(gobi_support){
@@ -299,6 +338,22 @@ function applyRule(){
 			inputCtrl(document.form.wan_dns2_x, 1);
 		}
 
+		if(dnspriv_support){
+			var rl = "";
+			for(var i = 0; i < dnspriv_rules.length; i++)
+				rl += "<" + dnspriv_rules[i].join(">");
+			document.form.dnspriv_rulelist.disabled = false;
+			document.form.dnspriv_rulelist.value = rl;
+
+			var en = document.form.dnspriv_enable.value;
+			if(en != dnspriv_orig.enable)
+				document.form.action_script.value += ";restart_dnsmasq";
+			else if(en == "1" &&
+			        (getRadioValue(document.form.dnspriv_profile) != dnspriv_orig.profile ||
+			         rl != dnspriv_orig.rulelist.replace(/&#60/g, "<").replace(/&#62/g, ">")))
+				document.form.action_script.value += ";restart_stubby";
+		}
+
 		document.form.submit();	
 	}
 }
@@ -432,6 +487,28 @@ function validForm(){
 	if(!document.form.wan_dnsenable_x[0].checked){
 		if(!valid_IP(document.form.wan_dns1_x, "DNS")) return false;  //DNS1
 		if(!valid_IP(document.form.wan_dns2_x, "DNS")) return false;  //DNS2
+	}
+
+	if(dnspriv_support && document.form.dnspriv_enable.value == "1"){
+		if(dnspriv_rules.length == 0){
+			alert("DNS Privacy requires at least one configured server.");
+			return false;
+		}
+		var rl_len = 0;
+		for(var i = 0; i < dnspriv_rules.length; i++)
+			rl_len += 1 + dnspriv_rules[i].join(">").length;
+		if(rl_len > 1024){
+			alert("The DNS-over-TLS server list is too long (1024 characters max).");
+			return false;
+		}
+		if(getRadioValue(document.form.dnspriv_profile) == "1"){
+			for(var i = 0; i < dnspriv_rules.length; i++){
+				if(dnspriv_rules[i][2] == "" && dnspriv_rules[i][3] == ""){
+					alert("Strict profile: server " + dnspriv_rules[i][0] + " needs a TLS hostname or an SPKI fingerprint.");
+					return false;
+				}
+			}
+		}
 	}
 	
 	if(wan_type == "pppoe" || wan_type == "pptp" || wan_type == "l2tp" ||
@@ -902,6 +979,134 @@ function change_nat(state) {
 		document.getElementById("nat_type_tr").style.display = (state ? "" : "none");
 	}
 }
+
+function change_dnspriv_enable(flag){
+	var show = (flag == 1) ? "" : "none";
+	document.getElementById("dnspriv_profile_tr").style.display = show;
+	document.getElementById("dot_presets_tr").style.display = show;
+	document.getElementById("DNSPrivacy").style.display = show;
+	document.getElementById("dnspriv_rulelist_Block").style.display = show;
+	if(flag == 1)
+		show_dnspriv_rulelist();
+}
+
+function dnspriv_add_server(upper){
+	var f = document.form;
+	var addr = f.dnspriv_server_0.value.trim();
+	var port = f.dnspriv_port_0.value.trim();
+	var host = f.dnspriv_hostname_0.value.trim();
+	var spki = f.dnspriv_spkipin_0.value.trim();
+
+	if(dnspriv_rules.length >= upper){
+		alert("<#JS_itemlimit1#> " + upper + " <#JS_itemlimit2#>");
+		return false;
+	}
+	if(addr == ""){
+		alert("<#JS_fieldblank#>");
+		f.dnspriv_server_0.focus();
+		return false;
+	}
+	if(addr.indexOf(":") != -1){
+		if(!validator.isLegal_ipv6(f.dnspriv_server_0)) return false;
+	}
+	else if(!validator.isLegalIP(f.dnspriv_server_0))
+		return false;
+	if(port != "" && !(/^[0-9]+$/.test(port) && port > 0 && port < 65536)){
+		alert("TLS port must be 1-65535 (empty = 853).");
+		f.dnspriv_port_0.focus();
+		return false;
+	}
+	if(!/^[A-Za-z0-9.-]*$/.test(host)){
+		alert("TLS hostname may only contain letters, digits, '.' and '-'.");
+		f.dnspriv_hostname_0.focus();
+		return false;
+	}
+	if(!/^([a-z0-9]+:)?[A-Za-z0-9+\/=]*$/.test(spki)){
+		alert("SPKI fingerprint must be base64, optionally prefixed with the digest (sha256:).");
+		f.dnspriv_spkipin_0.focus();
+		return false;
+	}
+
+	dnspriv_rules.push([addr, port, host, spki]);
+	f.dnspriv_server_0.value = f.dnspriv_port_0.value = f.dnspriv_hostname_0.value = f.dnspriv_spkipin_0.value = "";
+	show_dnspriv_rulelist();
+}
+
+function dnspriv_del_server(i){
+	dnspriv_rules.splice(i, 1);
+	show_dnspriv_rulelist();
+}
+
+function show_dnspriv_rulelist(){
+	var block = document.getElementById("dnspriv_rulelist_Block");
+	var table = document.createElement("table");
+	var wid = [27, 10, 27, 27];
+
+	table.width = "100%";
+	table.border = "1";
+	table.cellSpacing = "0";
+	table.cellPadding = "4";
+	table.align = "center";
+	table.className = "list_table";
+	table.id = "dnspriv_rulelist_table";
+
+	if(dnspriv_rules.length == 0){
+		var td = table.insertRow(-1).insertCell(-1);
+		td.colSpan = 5;
+		td.style.color = "#FFCC00";
+		td.innerHTML = "<#IPConnection_VSList_Norule#>";
+	}
+	for(var i = 0; i < dnspriv_rules.length; i++){
+		var tr = table.insertRow(-1);
+		for(var j = 0; j < 4; j++){
+			var td = tr.insertCell(-1), v = dnspriv_rules[i][j];
+			td.width = wid[j] + "%";
+			td.title = v;
+			td.textContent = (v.length > 25) ? v.substring(0, 22) + "..." : v;
+		}
+		var td = tr.insertCell(-1);
+		td.width = "9%";
+		var btn = document.createElement("input");
+		btn.className = "remove_btn";
+		btn.value = "";
+		btn.onclick = (function(n){ return function(){ dnspriv_del_server(n); }; })(i);
+		td.appendChild(btn);
+	}
+	block.innerHTML = "";
+	block.appendChild(table);
+}
+
+function build_dot_server_presets(){
+	var sel = document.form.dotPresets, optGroup = null, opt;
+
+	free_options(sel);
+	add_option(sel, "<#Select_menu_default#>", -1, 1);
+	for(var i = 0; i < dot_servers_array.length; i++){
+		if(dot_servers_array[i].length == 1){
+			if(optGroup) sel.appendChild(optGroup);
+			optGroup = document.createElement("optgroup");
+			optGroup.label = dot_servers_array[i][0];
+		}
+		else{
+			if(!optGroup) optGroup = document.createElement("optgroup");
+			opt = document.createElement("option");
+			opt.textContent = dot_servers_array[i][0];
+			opt.value = i;
+			optGroup.appendChild(opt);
+		}
+	}
+	if(optGroup) sel.appendChild(optGroup);
+}
+
+function dot_preset_select(o){
+	var i = o.value;
+	if(i == -1) return;
+	document.form.dnspriv_server_0.value = dot_servers_array[i][1];
+	document.form.dnspriv_port_0.value = dot_servers_array[i][2];
+	document.form.dnspriv_hostname_0.value = dot_servers_array[i][3];
+	document.form.dnspriv_spkipin_0.value = dot_servers_array[i][4];
+	o.selectedIndex = 0;
+}
 </script>
 </head>
 
@@ -940,6 +1145,7 @@ function change_nat(state) {
 <input type="hidden" name="lan_netmask" value="<% nvram_get("lan_netmask"); %>">
 <input type="hidden" name="ctf_fa_mode" value="<% nvram_get("ctf_fa_mode"); %>">
 <input type="hidden" name="ctf_disable_force" value="<% nvram_get("ctf_disable_force"); %>">
+<input type="hidden" name="dnspriv_rulelist" value="" disabled>
 
 <table class="content" align="center" cellpadding="0" cellspacing="0">
   <tr>
@@ -1137,7 +1343,55 @@ function change_nat(state) {
 						<div id="dns_server_list2" class="dns_server_list_dropdown"></div>
 					</td>
           		</tr>
+			<tr id="dnspriv_enable_tr" style="display:none">
+				<th>DNS Privacy Protocol</th>
+				<td align="left">
+					<select id="dnspriv_enable" class="input_option" name="dnspriv_enable" onChange="change_dnspriv_enable(this.value);">
+						<option value="0" <% nvram_match("dnspriv_enable", "0", "selected"); %>>None</option>
+						<option value="1" <% nvram_match("dnspriv_enable", "1", "selected"); %>>DNS-over-TLS (DoT)</option>
+					</select>
+					<div id="dhcpdns_hint_dnspriv" style="display:none;"><span>Your router's <a style="text-decoration:underline; color:#FFCC00;" href="Advanced_DHCP_Content.asp">DHCP server</a> hands out a DNS server other than the router's own IP. Those clients will not use DNS Privacy.</span></div>
+					<div id="dnsfilter_hint_dnspriv" style="display:none;"><span><a style="text-decoration:underline; color:#FFCC00;" href="DNSFilter.asp">DNSFilter</a> is enabled: clients redirected to a server other than the router bypass DNS Privacy.</span></div>
+					<div id="smartdns_hint_dnspriv" style="display:none;"><span>SmartDNS is enabled: while DNS Privacy is on, dnsmasq forwards to stubby (DNS-over-TLS) instead of SmartDNS.</span></div>
+				</td>
+			</tr>
+			<tr id="dnspriv_profile_tr" style="display:none">
+				<th>DNS-over-TLS Profile</th>
+				<td>
+					<input type="radio" name="dnspriv_profile" class="input" value="1" <% nvram_match("dnspriv_profile", "1", "checked"); %> />Strict
+					<input type="radio" name="dnspriv_profile" class="input" value="0" <% nvram_match("dnspriv_profile", "0", "checked"); %> />Opportunistic
+				</td>
+			</tr>
+			<tr id="dot_presets_tr" style="display:none">
+				<th>Preset servers</th>
+				<td>
+					<select name="dotPresets" id="dotPresets" class="input_option" onchange="dot_preset_select(this);"></select>
+				</td>
+			</tr>
         		</table>
+
+			<table id="DNSPrivacy" width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable_table" style="display:none">
+			<thead>
+				<tr>
+					<td colspan="5">DNS-over-TLS Server List (Max Limit : 8)</td>
+				</tr>
+			</thead>
+				<tr>
+					<th><div class="table_text">Address</div></th>
+					<th><div class="table_text">TLS Port</div></th>
+					<th><div class="table_text">TLS Hostname</div></th>
+					<th><div class="table_text">SPKI Fingerprint</div></th>
+					<th><#list_add_delete#></th>
+				</tr>
+				<tr>
+					<td width="27%"><input type="text" class="input_20_table" maxlength="39" name="dnspriv_server_0" autocorrect="off" autocapitalize="off"></td>
+					<td width="10%"><input type="text" class="input_6_table" maxlength="5" name="dnspriv_port_0" onKeyPress="return validator.isNumber(this,event)" autocorrect="off" autocapitalize="off"></td>
+					<td width="27%"><input type="text" class="input_20_table" maxlength="64" name="dnspriv_hostname_0" autocorrect="off" autocapitalize="off"></td>
+					<td width="27%"><input type="text" class="input_20_table" maxlength="64" name="dnspriv_spkipin_0" autocorrect="off" autocapitalize="off"></td>
+					<td width="9%"><input type="button" class="add_btn" onClick="dnspriv_add_server(8);" value=""></td>
+				</tr>
+			</table>
+			<div id="dnspriv_rulelist_Block" style="display:none"></div>
 
 		  		<table id="PPPsetting" width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3"  class="FormTable">
             	<thead>

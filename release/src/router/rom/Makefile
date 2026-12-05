@@ -76,6 +76,9 @@ install:
 	( tar --exclude=.svn --exclude=*.bak -cpf - rom ) | ( cd $(INSTALLDIR) && tar -xpf - )
 
 	$(MAKE) certs-install
+ifeq ($(RTCONFIG_DNSPRIVACY),y)
+	install -m 0644 dot-servers.dat $(INSTALLDIR)/rom/dot-servers.dat
+endif
 ifeq ($(RTCONFIG_LETSENCRYPT),y)
 	install -m 0644 certs/DST_Root_CA_X3.pem $(INSTALLDIR)/rom/etc/ssl/certs/letsencrypt.pem
 endif
