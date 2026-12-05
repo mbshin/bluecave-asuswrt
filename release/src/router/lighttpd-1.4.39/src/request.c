@@ -285,7 +285,49 @@ static int request_uri_is_valid_char(unsigned char c) {
 	return 1;
 }
 
+/* NG14 backport (security): con->request.http_content_type,
+ * http_if_modified_since, http_if_none_match and http_range point into header
+ * value buffers.  Those buffers are reallocated when a folded line is appended
+ * and freed when a repeated header is merged by array_insert_unique(), which
+ * left dangling pointers (upstream fixes: d161f53de04b "[core] security:
+ * use-after-free invalid Range req" and df8e4f95614e "[core,security] process
+ * headers after combining folded headers", lighttpd 1.4.50/1.4.51).  Upstream
+ * removed/moved struct fields; the prebuilt AiCloud modules depend on the
+ * connection layout, so re-derive the pointers from the stored headers instead. */
+static void request_refresh_header_ptrs(connection *con) {
+	data_string *ds;
+
+	if (con->request.http_content_type) {
+		ds = (data_string *)array_get_element(con->request.headers, "Content-Type");
+		con->request.http_content_type = ds ? ds->value->ptr : NULL;
+	}
+	if (con->request.http_if_modified_since) {
+		ds = (data_string *)array_get_element(con->request.headers, "If-Modified-Since");
+		con->request.http_if_modified_since = ds ? ds->value->ptr : NULL;
+	}
+	if (con->request.http_if_none_match) {
+		ds = (data_string *)array_get_element(con->request.headers, "If-None-Match");
+		con->request.http_if_none_match = ds ? ds->value->ptr : NULL;
+	}
+	if (con->request.http_range) {
+		ds = (data_string *)array_get_element(con->request.headers, "Range");
+		/* bytes=.*-.* ; a merged "a, b" value no longer qualifies (as upstream) */
+		con->request.http_range =
+			(ds && 0 == strncasecmp(ds->value->ptr, "bytes=", 6)
+			    && NULL != strchr(ds->value->ptr+6, '-'))
+			? ds->value->ptr + 6 : NULL;
+	}
+}
+
+static int http_request_parse_hdrs(server *srv, connection *con);
+
 int http_request_parse(server *srv, connection *con) {
+	int rc = http_request_parse_hdrs(srv, con);
+	request_refresh_header_ptrs(con);
+	return rc;
+}
+
+static int http_request_parse_hdrs(server *srv, connection *con) {
 	char *uri = NULL, *proto = NULL, *method = NULL, con_length_set;
 	int is_key = 1, key_len = 0, is_ws_after_key = 0, in_folding;
 	char *value = NULL, *key = NULL;
@@ -766,6 +808,7 @@ int http_request_parse(server *srv, connection *con) {
 
 						if (NULL != (ds = (data_string *)array_get_element(con->request.headers, key_b->ptr))) {
 							buffer_append_string(ds->value, value);
+							request_refresh_header_ptrs(con);
 						}
 
 						buffer_free(key_b);
@@ -993,7 +1036,10 @@ int http_request_parse(server *srv, connection *con) {
 								}
 							}
 
-							if (ds) array_insert_unique(con->request.headers, (data_unset *)ds);
+							if (ds) {
+								array_insert_unique(con->request.headers, (data_unset *)ds);
+								request_refresh_header_ptrs(con);
+							}
 						} else {
 							/* empty header-fields are not allowed by HTTP-RFC, we just ignore them */
 						}
