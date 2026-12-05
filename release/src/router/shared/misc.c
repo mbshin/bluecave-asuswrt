@@ -2622,13 +2622,19 @@ _dprintf("%s: Finish.\n", __FUNCTION__);
 void logmessage_normal(char *logheader, char *fmt, ...){
   va_list args;
   char buf[512];
+  int level;
 
   va_start(args, fmt);
 
   vsnprintf(buf, sizeof(buf), fmt, args);
 
+  /* bluecave-ng (Merlin): configurable priority instead of LOG_EMERG */
+  level = nvram_get_int("message_loglevel");
+  if (level < 0 || level > 7)
+    level = 7;
+
   openlog(logheader, 0, 0);
-  syslog(0, "%s", buf);
+  syslog(level, "%s", buf);
   closelog();
   va_end(args);
 }
