@@ -139,9 +139,11 @@ int start_sshd(void)
 		"-p", buf,	/* -p [address:]port */
 		NULL,		/* -s */
 		NULL, NULL,	/* -W receive_window_buffer */
+		NULL, NULL,	/* -I idle_timeout */
 		NULL, NULL,	/* -a or -j -k */
 		NULL };
-	int index = 3;
+	char idle[12];
+	int index = 3, haskey;
 
 	/* An invalid port falls back to 22; never turn SSH off here, since on a
 	 * wireless-only node that would lock the admin out. */
@@ -162,6 +164,7 @@ int start_sshd(void)
 	strlcpy(buf, nvram_safe_get("sshd_authkeys"), sizeof(buf));
 	replace_char(buf, '>', '\n');
 	f_write_string("/root/.ssh/authorized_keys", buf, 0, 0600);
+	haskey = strstr(buf, "ssh-") || strstr(buf, "ecdsa-") || strstr(buf, "sk-");
 
 	check_host_keys();
 	node_bfp_set();
@@ -172,12 +175,30 @@ int start_sshd(void)
 		port += snprintf(buf, sizeof(buf), "%s:", nvram_safe_get("lan_ipaddr"));
 	snprintf(port, sizeof(buf) - (port - buf), "%d", nvram_get_int("sshd_port") ? : 22);
 
-	if (!nvram_get_int("sshd_pass"))
-		dropbear_argv[index++] = "-s";
+	/* sshd_pass=0 -> -s (no password logins for anyone). The web UI refuses
+	 * that without an authorized key; if it was set anyway (nvram CLI, a
+	 * cleared key list) keep passwords on rather than lock the admin out of
+	 * a node that may have no other console. -g (root only) is not used:
+	 * the admin account is uid 0, so it would be the same as -s. */
+	if (!nvram_get_int("sshd_pass")) {
+		if (haskey)
+			dropbear_argv[index++] = "-s";
+		else
+			logmessage("dropbear", "no authorized key - password login stays enabled");
+	}
 
 	if (nvram_get_int("sshd_rwb")) {
 		dropbear_argv[index++] = "-W";
 		dropbear_argv[index++] = nvram_safe_get("sshd_rwb");
+	}
+
+	/* sshd_idle_timeout: drop connections idle for this many seconds
+	 * (dropbear -I, also covers scp/forwarding; 0 = off). The shell's own
+	 * auto-logout stays shell_timeout (TMOUT in /etc/profile). */
+	if (nvram_get_int("sshd_idle_timeout") > 0) {
+		snprintf(idle, sizeof(idle), "%d", nvram_get_int("sshd_idle_timeout"));
+		dropbear_argv[index++] = "-I";
+		dropbear_argv[index++] = idle;
 	}
 
 	if (nvram_get_int("sshd_forwarding")) {

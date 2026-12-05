@@ -41,3 +41,21 @@
  * is further compatibility testing */
 #define DROPBEAR_SERVER_TCP_FAST_OPEN 0
 #define DROPBEAR_CLIENT_TCP_FAST_OPEN 0
+
+/* bluecave-ng: algorithm policy. dropbear 2026.94 already defaults to these,
+ * pinned here so that a future dropbear update cannot silently bring legacy
+ * algorithms back. Server offers (kex): mlkem768x25519-sha256,
+ * sntrup761x25519-sha512, curve25519-sha256, ecdh-sha2-nistp256/384/521,
+ * diffie-hellman-group14-sha256; host/user keys: ssh-ed25519, ecdsa-sha2-*,
+ * rsa-sha2-256/512 (+ sk-* user keys); ciphers: chacha20-poly1305,
+ * aes128/256-gcm, aes128/256-ctr; MAC: hmac-sha2-256. */
+#define DROPBEAR_3DES 0
+#define DROPBEAR_ENABLE_CBC_MODE 0
+#define DROPBEAR_ENABLE_GCM_MODE 1	/* aes-gcm@openssh.com, ~6kB */
+#define DROPBEAR_SHA1_HMAC 0
+#define DROPBEAR_SHA1_96_HMAC 0
+#define DROPBEAR_RSA_SHA1 0		/* ssh-rsa (SHA-1) signatures */
+#define DROPBEAR_DSS 0
+#define DROPBEAR_DH_GROUP1 0
+#define DROPBEAR_DH_GROUP14_SHA1 0
+#define DROPBEAR_DH_GROUP16 0
