@@ -978,6 +978,7 @@ ifneq ($(RTCONFIG_8M_SFP),y)
 #obj-$(NEED_SAMBA3) += brcmssp_util
 #endif
 obj-$(NEED_SAMBA3) += $(if $(RTCONFIG_SAMBA36X),samba-3.6.x,samba-3.0.33)
+obj-$(RTCONFIG_SAMBA36X) += libiconv-1.14
 else
 obj-$(NEED_SAMBA3) += $(if $(RTCONFIG_SAMBA36X),samba-3.6.x,samba3)
 endif
@@ -5496,6 +5497,12 @@ endif
 libiconv-1.14-clean:
 	-@$(MAKE) -C libiconv-1.14 clean
 	@rm -f libiconv-1.14/stamp-h1
+
+# samba 3.6 links libiconv (--with-libiconv); smbd/nmbd/smbpasswd come
+# from one samba_multicall binary (see samba-3.6.x/Makefile install)
+samba-3.6.x: libiconv-1.14
+	@$(SEP)
+	@$(MAKE) -C samba-3.6.x
 
 #smartsync_api add by tina
 smartsync_api:

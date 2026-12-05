@@ -20,6 +20,13 @@ TARGET_CFLAGS += $(if $(RTCONFIG_SOC_IPQ8064),-mfloat-abi=softfp)
 
 MAKE_FLAGS = DYNEXP= PICFLAG= MODULES=
 endif
+ifeq ($(RTCONFIG_LANTIQ),y)
+# Blue Cave: static build of the multicall binary (smbd, nmbd, smbpasswd)
+# only, optimised for size; no shared libraries or modules.
+TARGET_CFLAGS := $(filter-out -O3,$(TARGET_CFLAGS)) -Os
+MAKE_FLAGS = DYNEXP= PICFLAG= MODULES=
+MAKE_TARGETS = bin/libtevent.a bin/samba_multicall
+endif
 
 
 TARGET_LDFLAGS = -ffunction-sections -fdata-sections -Wl,--gc-sections -L$(TOP)/libiconv-1.14/lib/.libs
@@ -113,7 +120,7 @@ CONFIGURE_ARGS = \
 
 
 all: $(PKG_BUILD_DIR)/source3/Makefile
-	$(MAKE) -C $(PKG_BUILD_DIR)/source3 include/proto.h && $(MAKE) -j 8 -C $(PKG_BUILD_DIR)/source3 $(MAKE_FLAGS)
+	$(MAKE) -C $(PKG_BUILD_DIR)/source3 include/proto.h && $(foreach t,$(or $(MAKE_TARGETS),all),$(MAKE) -j 8 -C $(PKG_BUILD_DIR)/source3 $(MAKE_FLAGS) $(t) &&) true
 
 $(PKG_BUILD_DIR)/source3/Makefile:
 	( cd $(PKG_BUILD_DIR)/source3 && \
