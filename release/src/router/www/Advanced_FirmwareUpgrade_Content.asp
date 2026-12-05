@@ -121,6 +121,7 @@ var firmver = '<% nvram_get("firmver"); %>';
 var buildno = '<% nvram_get("buildno"); %>';
 //var rcno = '<% nvram_get("rcno"); %>';
 var extendno = '<% nvram_get("extendno"); %>';
+var ng_build = /_NG[0-9]+/.test(extendno);
 var FWString = '';
 
 FWString = firmver+"."+buildno;
@@ -378,7 +379,9 @@ function detect_firmware(flag){
 						var check_webs_state_info = webs_state_info;						
 						note_display=0;
 												
-						if(amesh_support && (isSwMode("rt") || isSwMode("ap")))
+						if(ng_build)
+							ng_show_result(webs_state_flag);
+						else if(amesh_support && (isSwMode("rt") || isSwMode("ap")))
 							show_amas_fw_result();
 						else
 							do_show_confirm(webs_state_flag);
@@ -416,7 +419,25 @@ function detect_firmware(flag){
 	});
 }
 
+/* Blue Cave NG: link to the release instead of offering a web upgrade (disabled on NG) */
+function ng_show_result(flag){
+	var s = document.getElementById("update_states");
+	var tag = webs_state_info.substring(webs_state_info.lastIndexOf("_") + 1);
+	document.getElementById("update_scan").style.display = "none";
+	s.style.display = "";
+	if(flag == 1 && /^ng[A-Za-z0-9.-]+$/.test(tag)){
+		var url = "https://github.com/mbshin/bluecave-ng/releases/tag/" + tag;
+		s.innerHTML = "Blue Cave NG " + tag + " is available: <a href=\"" + url + "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"text-decoration:underline;\">release notes and image</a>.<br>Install it with the one-shot trial boot (docs/FLASHING.md in the project). Upgrading from this page is disabled on Blue Cave NG.";
+	}
+	else
+		s.innerHTML = "<#is_latest#>";
+}
+
 function do_show_confirm(flag){
+	if(ng_build){
+		ng_show_result(flag);
+		return;
+	}
 
 					if(flag==1 || flag==2){
 						document.getElementById('update_scan').style.display="none";
