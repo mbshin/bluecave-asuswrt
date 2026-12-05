@@ -5451,10 +5451,14 @@ pcre-8.45-clean:
 	-@$(MAKE) -C pcre-8.45 clean
 	@rm -f pcre-8.45/stamp-h1
 
+# libxml2 2.13.x ships a configure made with automake 1.16.3 (newer than the
+# build image has), so no autoreconf: mark the generated files current instead.
+# --without-threads/zlib/lzma/iconv keeps the 2.7.7 feature set and DT_NEEDED.
 libxml2/stamp-h1:
-	cd libxml2 && mkdir -p m4 && autoreconf -i -f && \
+	cd libxml2 && find . -name Makefile.in -o -name aclocal.m4 -o -name configure -o -name config.h.in | xargs touch && \
 	CC=$(CC) AR=$(AR) RANLIB=$(RANLIB) CFLAGS="-Os -Wall $(EXTRACFLAGS)" LDFLAGS="-ldl $(EXTRALDFLAGS)" \
-	./$(CONFIGURE) --prefix=/usr --without-python --disable-dependency-tracking
+	./$(CONFIGURE) --prefix=/usr --without-python --without-threads --without-zlib --without-lzma \
+		--without-iconv --without-icu --without-readline --disable-dependency-tracking
 	touch $@
 
 libxml2: libxml2/stamp-h1
