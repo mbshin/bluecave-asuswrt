@@ -1191,6 +1191,8 @@ extern int radio_main(int argc, char *argv[]);
 
 // ntp.c
 extern int ntp_main(int argc, char *argv[]);
+extern int start_ntpd(void);
+extern void stop_ntpd(void);
 
 // common.c
 extern void usage_exit(const char *cmd, const char *help) __attribute__ ((noreturn));

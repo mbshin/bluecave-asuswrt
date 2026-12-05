@@ -31,6 +31,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <sys/types.h>
+#include <net/if.h>
 
 #include <bcmnvram.h>
 #include <shutils.h>
@@ -75,6 +76,10 @@ static void ntp_service()
 		if (nvram_get_int("led_ctrl") == 2)
 			notify_rc("leds_sched");
 #endif
+		/* Local NTP server waits for the first successful sync */
+		if (nvram_get_int("ntpd_enable"))
+			notify_rc("start_ntpd");
+
 #ifdef RTCONFIG_DNSPRIVACY
 		if (nvram_get_int("dnspriv_enable"))
 			notify_rc("restart_stubby");
@@ -262,3 +267,87 @@ int ntp_main(int argc, char *argv[])
 	}
 }
 
+
+/*
+ * Local NTP server for LAN clients (Merlin "ntpd_enable").
+ *
+ * The router itself keeps syncing with ntpclient (ntp_main above).  busybox
+ * ntpd is run without upstream peers ("-l" only = stratum 1 mode) and just
+ * serves the router's clock on lan_ifname.  It runs only in router mode and
+ * only after the first successful ntpclient sync (ntp_ready=1), so LAN
+ * clients are never handed an unsynchronised clock.
+ *
+ * "-I lan_ifname" uses SO_BINDTODEVICE, which is tied to the interface
+ * index: if br0 is re-created (restart_net etc.) the socket would go deaf.
+ * start_ntpd() therefore records the ifindex it bound to and is cheap to
+ * call repeatedly (start_dnsmasq calls it): it only (re)starts ntpd when it
+ * is not running or br0's ifindex changed, and stops it when not wanted.
+ */
+#define NTPD_IFINDEX_FILE "/var/run/ntpd.ifindex"
+
+static int ntpd_wanted(void)
+{
+	return nvram_get_int("ntpd_enable") && is_router_mode()
+		&& nvram_get_int("ntp_ready");
+}
+
+void stop_ntpd(void)
+{
+	if (getpid() != 1) {
+		notify_rc("stop_ntpd");
+		return;
+	}
+
+	unlink(NTPD_IFINDEX_FILE);
+	if (pids("ntpd")) {
+		killall_tk("ntpd");
+		logmessage("ntpd", "Stopped local NTP server");
+	}
+}
+
+int start_ntpd(void)
+{
+	char lan_ifname[IFNAMSIZ];
+	char *ntpd_argv[] = { "/usr/sbin/ntpd", "-l", "-I", lan_ifname, NULL };
+	char buf[16], old[16];
+	unsigned int ifindex;
+	FILE *fp;
+	pid_t pid;
+	int ret;
+
+	if (getpid() != 1) {
+		notify_rc("start_ntpd");
+		return 0;
+	}
+
+	strlcpy(lan_ifname, nvram_safe_get("lan_ifname"), sizeof(lan_ifname));
+
+	if (!ntpd_wanted() || !*lan_ifname || !f_exists("/usr/sbin/ntpd")) {
+		if (pids("ntpd"))
+			stop_ntpd();
+		return 0;
+	}
+
+	ifindex = if_nametoindex(lan_ifname);
+	if (!ifindex)
+		return -1;
+	snprintf(buf, sizeof(buf), "%u", ifindex);
+
+	/* Already serving on the current instance of lan_ifname? */
+	if (pids("ntpd") && f_read_string(NTPD_IFINDEX_FILE, old, sizeof(old)) > 0
+	 && !strcmp(old, buf))
+		return 0;
+
+	stop_ntpd();
+
+	ret = _eval(ntpd_argv, NULL, 0, &pid);
+	if (ret == 0) {
+		if ((fp = fopen(NTPD_IFINDEX_FILE, "w")) != NULL) {
+			fputs(buf, fp);
+			fclose(fp);
+		}
+		logmessage("ntpd", "Started local NTP server on %s", lan_ifname);
+	}
+
+	return ret;
+}

@@ -1555,6 +1555,10 @@ void start_dnsmasq(void)
 		/* Shut up WPAD info requests */
 		fprintf(fp, "dhcp-option=lan,252,\"\\n\"\n");
 
+		/* NTP server: the router itself (local NTP server, router mode) */
+		if (is_router_mode() && nvram_get_int("ntpd_enable"))
+			fprintf(fp, "dhcp-option=lan,42,0.0.0.0\n");
+
 #if defined(RTCONFIG_TR069) && !defined(RTCONFIG_TR181)
 		if (ether_atoe(get_lan_hwaddr(), hwaddr)) {
 			snprintf(buffer, sizeof(buffer), "%02X%02X%02X", hwaddr[0], hwaddr[1], hwaddr[2]);
@@ -1744,6 +1748,9 @@ void start_dnsmasq(void)
 #endif
 
 	eval("dnsmasq", "--log-async");
+
+	/* Local NTP server: (re)start if br0 was re-created, stop if unwanted */
+	start_ntpd();
 
 	TRACE_PT("end\n");
 }
@@ -8713,6 +8720,7 @@ stop_services(void)
 	stop_detectWAN_arp();
 #endif
 	stop_dnsmasq();
+	stop_ntpd();
 #if defined(RTCONFIG_MDNS)
 	stop_mdns();
 #endif
@@ -12929,6 +12937,11 @@ check_ddr_done:
 		if(action & RC_SERVICE_STOP) stop_ntpc();
 		if(action & RC_SERVICE_START) start_ntpc();
 	}
+	else if (strcmp(script, "ntpd") == 0)
+	{
+		if(action & RC_SERVICE_STOP) stop_ntpd();
+		if(action & RC_SERVICE_START) start_ntpd();
+	}
 	else if (strcmp(script, "rebuild_cifs_config_and_password") ==0)
 	{
 		fprintf(stderr, "rc rebuilding CIFS config and password databases.\n");
@@ -12943,6 +12956,7 @@ check_ddr_done:
 	else if (strcmp(script, "time") == 0)
 	{
 		if(action & RC_SERVICE_STOP) {
+			stop_ntpd();
 			stop_hour_monitor_service();
 			stop_telnetd();
 #ifdef RTCONFIG_SSH
@@ -12954,6 +12968,7 @@ check_ddr_done:
 		if(action & RC_SERVICE_START) {
 			setup_timezone();
 			refresh_ntpc();
+			start_ntpd();
 			start_logger();
 			start_telnetd();
 #ifdef RTCONFIG_SSH

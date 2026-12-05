@@ -1683,6 +1683,10 @@ void nat_setting(char *wan_if, char *wan_ip, char *wanx_if, char *wanx_ip, char 
 	dnsfilter_settings(fp, lan_ip);
 #endif
 
+	/* Intercept LAN NTP client requests to the local NTP server (Merlin) */
+	if (is_router_mode() && nvram_get_int("ntpd_enable") && nvram_get_int("ntpd_server_redir"))
+		fprintf(fp, "-A PREROUTING -i %s -p udp -m udp --dport 123 -j REDIRECT --to-ports 123\n", lan_if);
+
 #ifdef RTCONFIG_PARENTALCTRL
 	pc_s *pc_list = NULL;
 	int pc_count;
@@ -2043,6 +2047,10 @@ void nat_setting2(char *lan_if, char *lan_ip, char *logaccept, char *logdrop)	//
 #ifdef RTCONFIG_DNSFILTER
 	dnsfilter_settings(fp, lan_ip);
 #endif
+
+	/* Intercept LAN NTP client requests to the local NTP server (Merlin) */
+	if (is_router_mode() && nvram_get_int("ntpd_enable") && nvram_get_int("ntpd_server_redir"))
+		fprintf(fp, "-A PREROUTING -i %s -p udp -m udp --dport 123 -j REDIRECT --to-ports 123\n", lan_if);
 
 #ifdef RTCONFIG_PARENTALCTRL
 	pc_s *pc_list = NULL;

@@ -121,6 +121,20 @@ function initial(){
 	show_http_clientlist();
 	display_spec_IP(document.form.http_client.value);
 
+	/* Local NTP server (router mode only) */
+	if(sw_mode == 1){
+		showhide("ntpd_server_tr", 1);
+		showhide("ntpd_redir_tr", ('<% nvram_get("ntpd_enable"); %>' == "1") ? 1 : 0);
+	}
+	else{
+		showhide("ntpd_server_tr", 0);
+		showhide("ntpd_redir_tr", 0);
+		inputCtrl(document.form.ntpd_enable[0], 0);
+		inputCtrl(document.form.ntpd_enable[1], 0);
+		inputCtrl(document.form.ntpd_server_redir[0], 0);
+		inputCtrl(document.form.ntpd_server_redir[1], 0);
+	}
+
 	if(reboot_schedule_support){
 		document.form.reboot_date_x_Sun.checked = getDateCheck(document.form.reboot_schedule.value, 0);
 		document.form.reboot_date_x_Mon.checked = getDateCheck(document.form.reboot_schedule.value, 1);
@@ -472,6 +486,11 @@ function applyRule(){
 
 		if(pwrsave_support)
 			action_script_tmp += "pwrsave;";
+
+		/* restart_time already restarts ntpd and the firewall (NTP redirect);
+		   dnsmasq hands out DHCP option 42 when the NTP server is enabled */
+		if(sw_mode == 1 && getRadioItemCheck(document.form.ntpd_enable) != '<% nvram_get("ntpd_enable"); %>')
+			action_script_tmp += "restart_dnsmasq;";
 
 		if(needReboot){
 			action_script_tmp = "reboot";
@@ -1743,6 +1762,22 @@ function reset_portconflict_hint(){
 							<span style="color:#FFCC00;"><#General_x_SystemTime_syncNTP#></span>
 							<a id="ntp_faq" href="" target="_blank" style="margin-left:5px; color: #FFCC00; text-decoration: underline;">FAQ</a>
 						</div>
+					</td>
+				</tr>
+				<tr id="ntpd_server_tr" style="display:none;">
+					<th>Enable local NTP server</th>
+					<td>
+						<input type="radio" name="ntpd_enable" value="1" onclick="showhide('ntpd_redir_tr', 1);" <% nvram_match_x("","ntpd_enable","1", "checked"); %>><#checkbox_Yes#>
+						<input type="radio" name="ntpd_enable" value="0" onclick="showhide('ntpd_redir_tr', 0);" <% nvram_match_x("","ntpd_enable","0", "checked"); %>><#checkbox_No#>
+						<div style="color:#FFCC00;">Serves the router's time to LAN clients (also announced as DHCP option 42) once the router has synchronised with the NTP server above.</div>
+					</td>
+				</tr>
+				<tr id="ntpd_redir_tr" style="display:none;">
+					<th>Intercept NTP client requests</th>
+					<td>
+						<input type="radio" name="ntpd_server_redir" value="1" <% nvram_match_x("","ntpd_server_redir","1", "checked"); %>><#checkbox_Yes#>
+						<input type="radio" name="ntpd_server_redir" value="0" <% nvram_match_x("","ntpd_server_redir","0", "checked"); %>><#checkbox_No#>
+						<div style="color:#FFCC00;">Redirects NTP requests (UDP 123) from LAN clients to any server to the router.</div>
 					</td>
 				</tr>
 				<tr id="network_monitor_tr">
