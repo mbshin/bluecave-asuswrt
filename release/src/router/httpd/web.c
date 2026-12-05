@@ -10953,6 +10953,35 @@ apply_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg,
 			unlink(UPLOAD_KEY);
 #endif
 	}
+	else if (!strcmp(action_mode, "ngbackup_restore"))
+	{
+		/* Blue Cave NG: restore one of the scheduled backups (rc/backup.c).
+		 * `ngbackup check` validates name, model and tarball first; the
+		 * restore itself (and the reboot) runs in rc. */
+		char *id = get_cgi_json("backup_rs_id", root);
+		char *jf = get_cgi_json("backup_rs_jffs", root);
+		int jffs = (jf && !strcmp(jf, "1"));
+		int r = 2;
+		size_t k;
+
+		if (id && *id && strlen(id) < 64) {
+			for (k = 0; id[k]; k++)
+				if (!isalnum((unsigned char) id[k]) && id[k] != '_' && id[k] != '-')
+					break;
+			if (!id[k]) {
+				char *ck[] = { "/sbin/ngbackup", "check", id, jffs ? "jffs" : NULL, NULL };
+
+				r = _eval(ck, NULL, 0, NULL);
+			}
+		}
+		if (r == 0) {
+			snprintf(command, sizeof(command), "restore_backup %s %d", id, jffs);
+			websApply(wp, "Uploading.asp");
+			notify_rc(command);
+		}
+		else
+			websWrite(wp, "<script>parent.ngb_restore_failed(%d);</script>\n", r);
+	}
 	else if (!strcmp(action_mode, "logout")) // but, every one can reset it by this call
 	{
 		websRedirect(wp, "Logout.asp");
@@ -24992,6 +25021,29 @@ ej_get_dnsprivacy_presets(int eid, webs_t wp, int argc, char_t **argv)
 }
 #endif
 
+/* Blue Cave NG settings backups (rc/backup.c): the JSON of `ngbackup list`
+ * (backup directory, last result, backups with sizes) */
+static int
+ej_ngbackup_list(int eid, webs_t wp, int argc, char_t **argv)
+{
+	FILE *fp;
+	char buf[1024];
+	size_t n;
+	int ret = 0, any = 0;
+
+	if ((fp = popen("/sbin/ngbackup list 2>/dev/null", "r")) != NULL) {
+		while ((n = fread(buf, 1, sizeof(buf) - 1, fp)) > 0) {
+			buf[n] = 0;
+			ret += websWrite(wp, "%s", buf);
+			any = 1;
+		}
+		pclose(fp);
+	}
+	if (!any)
+		ret += websWrite(wp, "{\"ok\":0,\"err\":\"ngbackup is not available\",\"items\":[]}");
+	return ret;
+}
+
 #ifdef RTCONFIG_WIREGUARD
 /* WireGuard client status for the VPN page (ajax_wgc_status.asp):
  * {"state":"1","now":<s>,"hs":<last handshake, s>,"rx":<bytes>,"tx":<bytes>,"ep":"a.b.c.d:port"}
@@ -25064,6 +25116,7 @@ struct ej_handler ej_handlers[] = {
 	{ "show_file_content", show_file_content}, //Ren
 #endif
 	{ "backup_nvram", ej_backup_nvram},
+	{ "ngbackup_list", ej_ngbackup_list},
 //tomato qos^^^^^^^^^^^^ end Viz
 	{ "wl_get_parameter", ej_wl_get_parameter},
 	{ "wl_get_guestnetwork", ej_wl_get_guestnetwork},

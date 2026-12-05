@@ -332,6 +332,7 @@ OBJS += swrt.o
 ifeq ($(words $(BLUECAVE_NG_PUBKEY)),1)
 swrt.o: CFLAGS += -DNG_RELEASE_PUBKEY=\"$(BLUECAVE_NG_PUBKEY)\"
 endif
+OBJS += backup.o
 ifeq ($(RTCONFIG_WIREGUARD),y)
 OBJS += wireguard.o wgclient.o
 endif
@@ -749,6 +750,7 @@ endif
 	@cd $(INSTALLDIR)/sbin && ln -sf rc reboot
 	@cd $(INSTALLDIR)/sbin && ln -sf rc halt
 	@cd $(INSTALLDIR)/sbin && ln -sf rc netool
+	@cd $(INSTALLDIR)/sbin && ln -sf rc ngbackup
 ifeq ($(HND_ROUTER),y)
 	@cd $(INSTALLDIR)/sbin && ln -sf rc hnd-write
 	@cd $(INSTALLDIR)/sbin && ln -sf rc hnd-erase

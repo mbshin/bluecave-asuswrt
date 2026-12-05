@@ -951,6 +951,12 @@ extern void wgc_firewall(void);
 extern void wgc_refresh(void);
 extern void wgc_wan_up(void);
 #endif
+/* backup.c: Blue Cave NG scheduled settings backup */
+extern int ngbackup_main(int argc, char *argv[]);
+extern void start_backup(void);
+extern void stop_backup(void);
+extern void run_backup_bg(void);
+extern void restore_backup_bg(const char *id, int jffs);
 #ifdef RTCONFIG_IPV6
 extern void write_extra_filter6(FILE *fp);
 #endif

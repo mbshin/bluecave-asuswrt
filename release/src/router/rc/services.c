@@ -8651,6 +8651,7 @@ start_services(void)
 #ifdef RTCONFIG_LANTIQ
 	restart_health();
 #endif
+	start_backup();
 #ifdef RTCONFIG_LETSENCRYPT
 	start_letsencrypt();
 #endif
@@ -14218,6 +14219,21 @@ _dprintf("test 2. turn off the USB power during %d seconds.\n", reset_seconds[re
 		if(action & RC_SERVICE_START) restart_health();
 	}
 #endif
+	else if (strcmp(script, "backup") == 0)
+	{
+		if (action & RC_SERVICE_STOP) stop_backup();
+		if (action & RC_SERVICE_START) start_backup();
+	}
+	else if (strcmp(script, "run_backup") == 0)
+	{
+		run_backup_bg();
+	}
+	else if (strcmp(script, "restore_backup") == 0)
+	{
+		/* restore_backup <id> [0|1: also /jffs]; checked again by ngbackup */
+		if (cmd[1])
+			restore_backup_bg(cmd[1], cmd[2] ? atoi(cmd[2]) : 0);
+	}
 #if defined(BCM_BSD) || defined(LANTIQ_BSD)
 	else if (strcmp(script,"bsd") == 0)
 	{

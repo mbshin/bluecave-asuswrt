@@ -830,6 +830,7 @@ static const applets_t applets[] = {
 #endif
 	{ "halt",			reboothalt_main			},
 	{ "reboot",			reboothalt_main			},
+	{ "ngbackup",			ngbackup_main			},
 	{ "ntp", 			ntp_main			},
 #ifdef RTCONFIG_NETOOL
 	{ "netool", 			netool_main			},

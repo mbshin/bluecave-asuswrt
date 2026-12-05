@@ -1,0 +1,1 @@
+ngb = <% ngbackup_list(); %>;
