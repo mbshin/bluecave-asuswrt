@@ -436,6 +436,9 @@ void del_iQosRules(void)
 #ifdef RTCONFIG_IPV6
 	eval("ip6tables", "-t", "mangle", "-F");
 #endif
+#ifdef RTCONFIG_WIREGUARD
+	wgc_mangle();	/* the WireGuard client's port forward marks */
+#endif
 }
 
 static int add_qos_rules(char *pcWANIF)
@@ -1604,6 +1607,10 @@ int add_iQosRules(char *pcWANIF)
 		status = add_qos_rules(pcWANIF);
 	else if (nvram_get_int("qos_enable") == 1 && nvram_get_int("qos_type") == 2)
 		status = add_bandwidth_limiter_rules(pcWANIF);
+#ifdef RTCONFIG_WIREGUARD
+	/* the restore replaced the mangle table */
+	wgc_mangle();
+#endif
 	
 	if (status < 0) _dprintf("[%s] status = %d\n", __FUNCTION__, status);
 

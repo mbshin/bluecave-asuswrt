@@ -28,7 +28,8 @@ var lan_ipaddr = '<% nvram_get("lan_ipaddr"); %>';
 var lan_netmask = '<% nvram_get("lan_netmask"); %>';
 var wgc_enable_orig = '<% nvram_get("wgc1_enable"); %>';
 var wgc_status = { state: '<% nvram_get("wgc1_state"); %>', now: 0, hs: 0, rx: 0, tx: 0, ep: "" };
-var devs = [];	/* [name, ip] */
+var dhcp_staticlist = decodeURIComponent('<% nvram_char_to_ascii("", "dhcp_staticlist"); %>');
+var devs = [];	/* [name, ip, mac] */
 
 /* WGC-PARSER-BEGIN: pure functions, unit-tested with node */
 var WGC = (function() {
@@ -75,6 +76,17 @@ var WGC = (function() {
 		var m = /^([^\/]+)(?:\/(\d{1,3}))?$/.exec(s);
 		return !!m && isIPv6(m[1]) && (m[2] === undefined || parseInt(m[2], 10) <= 128);
 	}
+	/* Address: one IPv4 address with a prefix, at most one IPv6 address -> {a4, a6} or null */
+	function addrs(v) {
+		var l = list(v), r = { a4: null, a6: null }, c;
+		for (var i = 0; i < l.length; i++) {
+			if ((c = cidr4(l[i]))) { if (r.a4 || c.bits < 1) return null; r.a4 = l[i]; }
+			else if (cidr6(l[i])) { if (r.a6 || /\/0+$/.test(l[i])) return null; r.a6 = l[i]; }
+			else return null;
+		}
+		return r.a4 ? r : null;
+	}
+	function validMac(m) { return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(m) && !(parseInt(m.substr(0, 2), 16) & 1) && !/^(00:){5}00$/.test(m); }
 	function validKey(k) { return /^[A-Za-z0-9+\/]{42}[AEIMQUYcgkosw048]=$/.test(k); }
 	function validHost(h) {
 		if (h.length < 1 || h.length > 253) return false;
@@ -94,7 +106,7 @@ var WGC = (function() {
 	function validate(f) {
 		var a;
 		if (!validKey(f.priv)) return "Private key: not a WireGuard key (44 characters of base64).";
-		if (!(a = cidr4(f.addr)) || a.bits < 1) return "Address: an IPv4 address of this tunnel, e.g. 10.64.0.2/32.";
+		if (f.addr.length > 127 || !(a = addrs(f.addr))) return "Address: one IPv4 address of this tunnel, optionally one IPv6 address, e.g. 10.64.0.2/32, fd00::2/128.";
 		var dns = list(f.dns);
 		if (f.dns.length > 127) return "DNS: too long.";
 		for (var i = 0; i < dns.length; i++)
@@ -149,16 +161,16 @@ var WGC = (function() {
 		var I = kv["interface"], P = kv.peer, f = {}, i;
 
 		f.priv = I.privatekey || "";
-		var a4 = [], a6 = 0, ad = list(I.address || "");
+		var a4 = [], a6 = [], ad = list(I.address || "");
 		for (i = 0; i < ad.length; i++) {
 			if (cidr4(ad[i])) a4.push(ad[i].indexOf("/") < 0 ? ad[i] + "/32" : ad[i]);
-			else if (cidr6(ad[i])) a6++;
+			else if (cidr6(ad[i])) a6.push(ad[i].indexOf("/") < 0 ? ad[i] + "/128" : ad[i]);
 			else throw new Error("Address: " + ad[i] + " is not an address.");
 		}
 		if (!a4.length) throw new Error("Address: no IPv4 address (IPv6-only tunnels are not supported).");
 		if (a4.length > 1) warn.push("Only the first IPv4 address is used.");
-		if (a6) warn.push("IPv6 addresses are ignored (IPv4 only).");
-		f.addr = a4[0];
+		if (a6.length > 1) warn.push("Only the first IPv6 address is used.");
+		f.addr = a4[0] + (a6.length ? ", " + a6[0] : "");
 
 		var dns = [], dd = list(I.dns || "");
 		for (i = 0; i < dd.length; i++) {
@@ -185,7 +197,7 @@ var WGC = (function() {
 		return { fields: f, warnings: warn };
 	}
 
-	return { cidr4: cidr4, isIPv4: isIPv4, isIPv6: isIPv6, cidr6: cidr6, validKey: validKey,
+	return { cidr4: cidr4, isIPv4: isIPv4, isIPv6: isIPv6, cidr6: cidr6, addrs: addrs, validMac: validMac, validKey: validKey,
 		validHost: validHost, validPort: validPort, endpoint: endpoint, validate: validate, parseConf: parseConf };
 })();
 /* WGC-PARSER-END */
@@ -239,35 +251,50 @@ function parseDevs() {
 	for (var i = 0; i < ents.length; i++) {
 		if (!ents[i]) continue;
 		var f = ents[i].split(">");
-		devs.push([f[0] || "", f[1] || ""]);
+		devs.push([f[0] || "", f[1] || "", f[2] || ""]);
 	}
 }
 
 function drawDevs() {
 	var h = '<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" class="list_table" id="wgc_devs">';
 	if (devs.length == 0)
-		h += '<tr><td style="color:#FFCC00;" colspan="3"><#IPConnection_VSList_Norule#></td></tr>';
+		h += '<tr><td style="color:#FFCC00;" colspan="4"><#IPConnection_VSList_Norule#></td></tr>';
 	for (var i = 0; i < devs.length; i++)
-		h += '<tr><td width="40%">' + htmlEsc(devs[i][0]) + '</td><td width="40%">' + htmlEsc(devs[i][1]) + '</td>' +
-			'<td width="20%"><input class="remove_btn" type="button" onclick="delDev(' + i + ');" value=""></td></tr>';
+		h += '<tr><td width="28%">' + htmlEsc(devs[i][0]) + '</td><td width="26%">' + htmlEsc(devs[i][1]) + '</td>' +
+			'<td width="30%">' + (devs[i][2] ? htmlEsc(devs[i][2]) : '<span style="color:#FFCC00;" title="Looked up from DHCP and ARP when the tunnel starts">auto</span>') + '</td>' +
+			'<td width="16%"><input class="remove_btn" type="button" onclick="delDev(' + i + ');" value=""></td></tr>';
 	document.getElementById("wgc_devs_block").innerHTML = h + '</table>';
 }
 
 function addDev() {
 	var name = document.form.wgc_new_name.value.replace(/^\s+|\s+$/g, "");
 	var ip = document.form.wgc_new_ip.value.replace(/^\s+|\s+$/g, "");
+	var mac = document.form.wgc_new_mac.value.replace(/^\s+|\s+$/g, "").replace(/-/g, ":").toUpperCase();
 	var c = WGC.cidr4(ip), lan = lanNet();
 	if (!/^[A-Za-z0-9 _.\-]{0,32}$/.test(name)) { alert("Name: up to 32 letters, digits, space, - _ ."); return; }
 	if (!c || c.bits < 24) { alert("Address: a LAN device IP (or a range up to /24, e.g. 192.168.50.64/26)."); document.form.wgc_new_ip.focus(); return; }
 	if (lan && (c.bits < lan.bits || ((c.net ^ lan.net) >>> (32 - lan.bits)) != 0)) { alert("Address: must be inside the LAN, " + lan_ipaddr + "/" + lan.bits + "."); return; }
 	if (c.bits == 32 && c.ip == WGC.cidr4(lan_ipaddr).ip) { alert("That is the router."); return; }
+	if (mac !== "" && !WGC.validMac(mac)) { alert("MAC address: e.g. 02:11:22:33:44:55, or empty."); document.form.wgc_new_mac.focus(); return; }
+	if (mac === "" && c.bits == 32) mac = staticMac(ip);
 	for (var i = 0; i < devs.length; i++)
 		if (devs[i][1] == ip) { alert("This address is already listed."); return; }
 	if (devs.length >= 32) { alert("Up to 32 devices."); return; }
-	devs.push([name, ip]);
+	devs.push([name, ip, mac]);
 	document.form.wgc_new_name.value = "";
 	document.form.wgc_new_ip.value = "";
+	document.form.wgc_new_mac.value = "";
 	drawDevs();
+}
+
+/* the MAC of a DHCP manual assignment ("<mac>ip>...") */
+function staticMac(ip) {
+	var ents = dhcp_staticlist.split("<");
+	for (var i = 0; i < ents.length; i++) {
+		var f = ents[i].split(">");
+		if (f[1] == ip && WGC.validMac(f[0])) return f[0].toUpperCase();
+	}
+	return "";
 }
 
 function delDev(i) { devs.splice(i, 1); drawDevs(); }
@@ -326,7 +353,7 @@ function applyRule() {
 	if (document.form.wgc1_enable[0].checked || f.priv || f.ppub) {
 		var err = WGC.validate(f);
 		if (err) { alert(err); return; }
-		var a = WGC.cidr4(f.addr), lan = lanNet();
+		var a = WGC.cidr4(WGC.addrs(f.addr).a4), lan = lanNet();
 		if (lan && a && a.bits >= lan.bits && ((a.net ^ lan.net) >>> (32 - lan.bits)) == 0) { alert("Address: the tunnel address is inside the LAN."); return; }
 	}
 	if (document.form.wgc1_rt.value == "1" && devs.length == 0 && document.form.wgc1_enable[0].checked) {
@@ -338,7 +365,7 @@ function applyRule() {
 		return;
 	for (var i = 0; i < FIELDS.length; i++) fld(FIELDS[i]).value = f[FIELDS[i]];
 	var s = "";
-	for (var j = 0; j < devs.length; j++) s += "<" + devs[j][0] + ">" + devs[j][1];
+	for (var j = 0; j < devs.length; j++) s += "<" + devs[j][0] + ">" + devs[j][1] + (devs[j][2] ? ">" + devs[j][2] : "");
 	document.form.wgc1_rt_list.value = s;
 	showLoading();
 	document.form.submit();
@@ -419,7 +446,7 @@ function applyRule() {
                   </tr>
                   <tr>
                     <th>Address</th>
-                    <td><input type="text" maxlength="18" class="input_20_table" name="wgc1_addr" value="<% nvram_get("wgc1_addr"); %>" autocorrect="off" autocapitalize="off"> <span>e.g. 10.64.0.2/32</span></td>
+                    <td><input type="text" maxlength="127" class="input_32_table" name="wgc1_addr" value="<% nvram_get("wgc1_addr"); %>" autocorrect="off" autocapitalize="off"> <span>e.g. 10.64.0.2/32, fd00::2/128 (IPv6 optional)</span></td>
                   </tr>
                   <tr>
                     <th>DNS servers</th>
@@ -493,24 +520,35 @@ function applyRule() {
                         <option value="0" <% nvram_match_x("", "wgc1_dnsmode", "0", "selected"); %>>Unchanged (the router's DNS)</option>
                         <option value="1" <% nvram_match_x("", "wgc1_dnsmode", "1", "selected"); %>>Redirect to the tunnel DNS server</option>
                       </select>
-                      <div class="formfontdesc" style="margin-top:4px;">Redirect sends their DNS queries (port 53) to the first IPv4 DNS server above, through the tunnel. Local host names then don't resolve for them.</div>
+                      <div class="formfontdesc" style="margin-top:4px;">Redirect sends their DNS queries (port 53) to the first IPv4 DNS server above, through the tunnel, and refuses their DNS queries to the router over IPv6. Local host names then don't resolve for them.</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>IPv6 of the tunneled devices</th>
+                    <td>
+                      <select name="wgc1_ipv6" class="input_option">
+                        <option value="0" <% nvram_match_x("", "wgc1_ipv6", "0", "selected"); %>>Block (recommended)</option>
+                        <option value="1" <% nvram_match_x("", "wgc1_ipv6", "1", "selected"); %>>Allow outside the tunnel (via the WAN)</option>
+                      </select>
+                      <div class="formfontdesc" style="margin-top:4px;">This firmware has no IPv6 NAT, so the tunnel carries their IPv6 only when NAT is off and Allowed IPs has IPv6 networks (a routed or site-to-site tunnel whose server routes the LAN's IPv6 prefix back). Otherwise their IPv6 is blocked, so it can't bypass the tunnel, and they use IPv4; Allow lets it use the WAN instead. The kill switch always blocks it.</div>
                     </td>
                   </tr>
                 </table>
 
                 <table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" class="FormTable_table" style="margin-top:8px;" id="wgc_devs_tbl">
-                  <thead><tr><td colspan="3">Devices using the tunnel (max 32)</td></tr></thead>
+                  <thead><tr><td colspan="4">Devices using the tunnel (max 32)</td></tr></thead>
                   <tr>
-                    <th width="40%">Name</th><th width="40%">IP address</th><th width="20%"><#list_add_delete#></th>
+                    <th width="28%">Name</th><th width="26%">IP address</th><th width="30%">MAC address (for IPv6)</th><th width="16%"><#list_add_delete#></th>
                   </tr>
                   <tr>
-                    <td width="40%"><input type="text" maxlength="32" class="input_15_table" name="wgc_new_name" autocorrect="off" autocapitalize="off"></td>
-                    <td width="40%"><input type="text" maxlength="18" class="input_15_table" name="wgc_new_ip" autocorrect="off" autocapitalize="off"></td>
-                    <td width="20%"><input type="button" class="add_btn" onClick="addDev();" value=""></td>
+                    <td width="28%"><input type="text" maxlength="32" class="input_15_table" name="wgc_new_name" autocorrect="off" autocapitalize="off"></td>
+                    <td width="26%"><input type="text" maxlength="18" class="input_15_table" name="wgc_new_ip" autocorrect="off" autocapitalize="off"></td>
+                    <td width="30%"><input type="text" maxlength="17" class="input_18_table" name="wgc_new_mac" placeholder="auto" autocorrect="off" autocapitalize="off"></td>
+                    <td width="16%"><input type="button" class="add_btn" onClick="addDev();" value=""></td>
                   </tr>
                 </table>
                 <div id="wgc_devs_block"></div>
-                <div class="formfontdesc" style="margin-top:6px;">Give listed devices a fixed address (LAN - DHCP Server - manual assignment). IPv4 only: devices with IPv6 internet access can still reach IPv6 sites outside the tunnel.</div>
+                <div class="formfontdesc" style="margin-top:6px;">Give listed devices a fixed address (LAN - DHCP Server - manual assignment). Their IPv6 is matched by MAC address: leave it empty to take it from the manual assignment, the DHCP leases or the ARP table when the tunnel starts (a device not seen yet is then not covered until the next restart; the System Log says so).</div>
 
                 <div class="apply_gen">
                   <input name="button" type="button" class="button_gen" onclick="applyRule();" value="<#CTL_apply#>"/>

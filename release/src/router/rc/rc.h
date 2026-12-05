@@ -956,6 +956,7 @@ extern void start_wgc(void);
 extern void stop_wgc(void);
 extern void wgc_firewall(void);
 extern void wgc_refresh(void);
+extern void wgc_mangle(void);
 extern void wgc_wan_up(void);
 #endif
 /* backup.c: Blue Cave NG scheduled settings backup */
