@@ -664,7 +664,7 @@ fprintf(stderr, "3. NET_CMD_ID_MANU_CMD:\n");
 				);
 		     nvram_set("bs_mac", cmdstr);
 		     sprintf(cmdstr, "Set MAC %s", cmdstr);
-		     syslog(LOG_NOTICE, cmdstr);
+		     syslog(LOG_NOTICE, "%s", cmdstr);
 		     sendInfo(sockfd, pdubuf_res, send_port);
 		     return pdubuf_res;
 		}

@@ -2628,7 +2628,7 @@ void logmessage_normal(char *logheader, char *fmt, ...){
   vsnprintf(buf, sizeof(buf), fmt, args);
 
   openlog(logheader, 0, 0);
-  syslog(0, buf);
+  syslog(0, "%s", buf);
   closelog();
   va_end(args);
 }

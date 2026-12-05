@@ -111,7 +111,7 @@ openInterface(char const *ifname, UINT16_t type, unsigned char *hwaddr)
 	    char buffer[256];
 	    sprintf(buffer, "Interface %.16s has broadcast/multicast MAC address??", ifname);
 	    //rp_fatal(buffer);
-	    fprintf(stderr, buffer);
+	    fprintf(stderr, "%s", buffer);
 	    return -1;
 	}
     }

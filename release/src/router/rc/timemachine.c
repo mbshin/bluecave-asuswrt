@@ -400,7 +400,7 @@ void find_backup_mac_date(char *mpname)
 
 	sprintf(dir_path,"%s/%s", mpname, TIMEMACHINE_BACKUP_NAME);
 	sprintf(test_log,"dir_path = %s",dir_path);
-	logmessage("Timemachine", test_log);
+	logmessage("Timemachine", "%s", test_log);
 	if(!(dir = opendir(dir_path)))
 		return;
 	while((ptr = readdir(dir))!=NULL)
@@ -416,7 +416,7 @@ void find_backup_mac_date(char *mpname)
         	sprintf(backup_path,"%s/%s", dir_path, ptr->d_name);
         	sprintf(mac_name,"%s", ptr->d_name);		
 		sprintf(test_log,"mac_name = %s",mac_name);
-		logmessage("Timemachine", test_log);
+		logmessage("Timemachine", "%s", test_log);
 		write_timemachine_tokeninfo(mac_name);
     	}
    	closedir(dir);
@@ -525,7 +525,7 @@ int start_timemachine()
 	{
 		sprintf(test_log, "Time Machine interface1 change %s -> %s", nvram_safe_get("tm_device_name"),nvram_safe_get("tm_partition_num"));
 		mount_point_name = find_mountpoint(nvram_safe_get("tm_device_name"));
-		logmessage("Timemachine", test_log);
+		logmessage("Timemachine", "%s", test_log);
 	}
 	else if(!nvram_match("tm_usb_path_vid", "")
 		&& (nvram_match("tm_usb_path_vid",usb2_vid)) 
@@ -534,7 +534,7 @@ int start_timemachine()
 	{
 		sprintf(test_log, "tm_device_name interface2 change %s -> %s", nvram_safe_get("tm_device_name"),nvram_safe_get("tm_partition_num"));
 		mount_point_name = find_mountpoint(nvram_safe_get("tm_device_name"));
-		logmessage("Timemachine", test_log);
+		logmessage("Timemachine", "%s", test_log);
 	}else{
 		logmessage("Timemachine", "No disk to auto start TimeMachine");
 		mount_point_name = find_mountpoint(nvram_safe_get("tm_device_name"));

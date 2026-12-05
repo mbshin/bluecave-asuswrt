@@ -2050,7 +2050,7 @@ int ate_dev_status(void)
 	char *p;
 
 	memset(dev_chk_buf, 0, sizeof(dev_chk_buf));
-	snprintf(wl_dev_name, sizeof(wl_dev_name), nvram_safe_get("wl_ifnames"));
+	snprintf(wl_dev_name, sizeof(wl_dev_name), "%s", nvram_safe_get("wl_ifnames"));
 	if(switch_exist())
 		snprintf(dev_chk_buf, sizeof(dev_chk_buf), "switch=O");
 	else{

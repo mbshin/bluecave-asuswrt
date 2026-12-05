@@ -820,7 +820,7 @@ void websApply(webs_t wp, char_t *url)
 
      while (fgets(buf, sizeof(buf), fp))
      {
-	websWrite(wp, buf);
+	websWrite(wp, "%s", buf);
      }
 
      websDone(wp, 200);
@@ -1194,7 +1194,7 @@ ej_nvram_get_list_x(int eid, webs_t wp, int argc, char_t **argv)
 		return -1;
 	}
 
-	ret += websWrite(wp, nvram_get_list_x(sid, name, which));
+	ret += websWrite(wp, "%s", nvram_get_list_x(sid, name, which));
 	return ret;
 }
 
@@ -1960,7 +1960,7 @@ ej_dump(int eid, webs_t wp, int argc, char_t **argv)
 				, nvram_safe_get("dsllog_fwver")
 				, nvram_safe_get("fb_comment")
 				);
-			ret += websWrite(wp, buf);
+			ret += websWrite(wp, "%s", buf);
 		}
 	}
 #else /* RTCONFIG_DSL */
@@ -2002,7 +2002,7 @@ ej_dump(int eid, webs_t wp, int argc, char_t **argv)
 				, nvram_safe_get("firmver"), nvram_safe_get("buildno"), nvram_safe_get("extendno")
 				, nvram_safe_get("fb_comment")
 				);
-			ret += websWrite(wp, buf);
+			ret += websWrite(wp, "%s", buf);
 		}
 	}
 #endif /* RTCONFIG_DSL */
@@ -10209,7 +10209,7 @@ static int ej_get_simact_result(int eid, webs_t wp, int argc, char_t **argv){
 			if(len > 0){
 				if(buf[len] == '\n' || buf[len] == '\r')
 					buf[len] = '\0';
-				websWrite(wp, buf);
+				websWrite(wp, "%s", buf);
 				break;
 			}
 		}
@@ -10262,7 +10262,7 @@ static int ej_get_simact1_result(int eid, webs_t wp, int argc, char_t **argv){
 			if(len > 0){
 				if(buf[len] == '\n' || buf[len] == '\r')
 					buf[len] = '\0';
-				websWrite(wp, buf);
+				websWrite(wp, "%s", buf);
 				break;
 			}
 		}
@@ -10590,7 +10590,7 @@ ftpServerTree_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg,
 		return 0;
 	}
 	else
-		websWrite(wp,buf);
+		websWrite(wp, "%s", buf);
 
 	return 0;
 }
@@ -20485,7 +20485,7 @@ void ej_cgi_get(int eid, webs_t wp, int argc, char **argv)
 
 	for (i = 0; i < argc; ++i) {
 		v = get_cgi(argv[i]);
-		if (v) ret += websWrite(wp, v);
+		if (v) ret += websWrite(wp, "%s", v);
 	}
 }
 
@@ -21042,7 +21042,7 @@ ej_sysinfo(int eid, webs_t wp, int argc, char_t **argv)
 		//_dprintf("[sysinfo] service=%s, result=%d\n", service, result);
 	}
 
-	retval += websWrite(wp, result);
+	retval += websWrite(wp, "%s", result);
 	return retval;
 }
 
@@ -22560,7 +22560,7 @@ static int ej_get_cfg_client_info(int eid, webs_t wp, int argc, char_t **argv){
 		strlen(pap5g_buf) ? pap5g_buf : "",
 		strlen(rssi5g_buf) ? rssi5g_buf : "");
 
-		websWrite(wp, output_buf);
+		websWrite(wp, "%s", output_buf);
 	}
 	shmdt(shared_client_info);
 	file_unlock(lock);
@@ -22868,7 +22868,7 @@ ej_get_cfg_clientlist(int eid, webs_t wp, int argc, char **argv){
 		strcmp(sta5g_buf, "00:00:00:00:00:00") ? sta5g_buf : "",
 		strlen(capability_buf) ? capability_buf : "{}");
 
-		websWrite(wp, output_buf);
+		websWrite(wp, "%s", output_buf);
 	}
 	websWrite(wp, "]");
 	shmdt(shared_client_info);

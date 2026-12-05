@@ -680,7 +680,7 @@ static int dbapi_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg, char
 			} else {
 				snprintf(scPath, sizeof(scPath), "/jffs/softcenter/scripts/%s %d &", script, id);
 			}
-			doSystem(scPath);
+			doSystem("%s", scPath);
 			json_object_put(idObj);
 			json_object_put(methodObj);
 			json_object_put(paramsObj);

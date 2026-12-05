@@ -274,7 +274,7 @@ int exec_for_host(int host, int obsolete, uint flags, host_exec func)
 		}
 		if (host >= 0 && host != host_no)
 			continue;
-		snprintf(dsname, sizeof(dsname), dp->d_name);
+		snprintf(dsname, sizeof(dsname), "%s", dp->d_name);
 		siz = strlen(dsname);
 		flags |= EFH_1ST_DISC;
 		if (!(prt_fp = fopen("/proc/partitions", "r")))

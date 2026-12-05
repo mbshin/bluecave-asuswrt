@@ -95,7 +95,7 @@ void catch_sig(int sig)
 		clntaddr.sin_addr.s_addr = inet_addr(nvram_safe_get("u2ec_clntip_unicast"));
 
 		memset(sendbuffer, 0, MAXSENDLEN + 1);
-		sprintf(sendbuffer, nvram_safe_get("u2ec_msg_unicast"));
+		snprintf(sendbuffer, MAXSENDLEN + 1, "%s", nvram_safe_get("u2ec_msg_unicast"));
 		sendbytes = (strlen(sendbuffer) > MAXSENDLEN) ? MAXSENDLEN : strlen(sendbuffer);
 
 		sendto(sockfd_unicast, sendbuffer, sendbytes, 0, (struct sockaddr *)&clntaddr, sizeof(clntaddr));
