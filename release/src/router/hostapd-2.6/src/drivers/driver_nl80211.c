@@ -3633,6 +3633,21 @@ static int wpa_driver_nl80211_set_ap(void *priv,
 		suites[num_suites++] = WLAN_AKM_SUITE_8021X;
 	if (params->key_mgmt_suites & WPA_KEY_MGMT_PSK)
 		suites[num_suites++] = WLAN_AKM_SUITE_PSK;
+#ifdef CONFIG_SAE
+	/*
+	 * NG: the Lantiq mtlk driver turns RSN on in the firmware only when
+	 * this list holds the 802.1X or PSK AKM and ignores other AKMs. For a
+	 * SAE-only (WPA3-Personal) BSS, report PSK here so that the firmware
+	 * still runs the BSS as RSN. This list is only a hint to the driver;
+	 * the RSN element in Beacon/Probe Response frames is built by hostapd
+	 * from wpa_key_mgmt and advertises SAE only.
+	 */
+	if ((params->key_mgmt_suites & (WPA_KEY_MGMT_SAE |
+					WPA_KEY_MGMT_FT_SAE)) &&
+	    !(params->key_mgmt_suites & (WPA_KEY_MGMT_IEEE8021X |
+					 WPA_KEY_MGMT_PSK)))
+		suites[num_suites++] = WLAN_AKM_SUITE_PSK;
+#endif /* CONFIG_SAE */
 	if (num_suites &&
 	    nla_put(msg, NL80211_ATTR_AKM_SUITES, num_suites * sizeof(u32),
 		    suites))

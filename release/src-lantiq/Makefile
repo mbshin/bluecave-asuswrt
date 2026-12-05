@@ -2771,6 +2771,10 @@ define RouterOptions
 	sed -i "/RTCONFIG_DNSFILTER/d" $(1); \
 	echo "RTCONFIG_DNSFILTER=y" >>$(1); \
 	fi; \
+	if [ "$(NG_WPA3)" = "y" ]; then \
+	sed -i "/RTCONFIG_NG_WPA3/d" $(1); \
+	echo "RTCONFIG_NG_WPA3=y" >>$(1); \
+	fi; \
 	if [ "$(SWRT)" = "y" ]; then \
 	sed -i "/RTCONFIG_SWRT\>/d" $(1); \
 	echo "RTCONFIG_SWRT=y" >>$(1); \

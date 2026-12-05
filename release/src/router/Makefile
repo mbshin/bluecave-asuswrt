@@ -6954,8 +6954,10 @@ fapi_wlan_common-05.04.00.131-install:
 	install -D fapi_wlan_common-05.04.00.131/libfapiwlancommon.so $(TARGETDIR)/usr/lib/
 	install -D fapi_wlan_common-05.04.00.131/fapi_wlan_beerock_cli $(TARGETDIR)/usr/lib/
 
+# NG16: SAE (WPA3-Personal) only with NG_WPA3=y; wpa_supplicant (the AiMesh
+# backhaul STA) is built the same way either way
 hostapd-2.6: libnl-bf openssl
-	cd hostapd-2.6/hostapd;	make clean; make hostapd; make hostapd_cli
+	cd hostapd-2.6/hostapd;	make clean; make hostapd $(if $(filter y,$(RTCONFIG_NG_WPA3)),CONFIG_SAE=y); make hostapd_cli
 	cd hostapd-2.6/wpa_supplicant; make clean; make wpa_supplicant; make wpa_cli
 
 hostapd-2.6-install:

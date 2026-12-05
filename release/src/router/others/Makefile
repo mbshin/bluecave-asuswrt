@@ -26,6 +26,11 @@ endif
 # cron helper
 	install -m 0700 cru $(INSTALLDIR)/usr/sbin
 
+ifeq ($(RTCONFIG_NG_WPA3),y)
+# NG16: WPA3 (SAE) hook for the Lantiq wave scripts
+	install -m 0755 ng-wpa3-conf $(INSTALLDIR)/usr/sbin
+endif
+
 # playing with ipkg / from OpenWrt svn
 #!!TB	install -m 0700 ipkg $(INSTALLDIR)/usr/sbin
 

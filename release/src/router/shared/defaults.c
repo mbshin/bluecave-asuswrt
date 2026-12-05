@@ -1461,6 +1461,10 @@ struct nvram_tuple router_defaults[] = {
 	{ "trafficmon_enable", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: Tools -> Traffic per-device counters (1 min, router mode)
 	{ "trafficmon_jffs", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: daily copy of the traffic history to /jffs
 	{ "trafficmon_days", "62", CKN_STR3, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: days of daily traffic totals kept (7-400)
+#ifdef RTCONFIG_NG_WPA3
+	{ "ng_wpa3_2g", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG16: wlan0 main AP: 0 WPA2 (as set), 1 WPA2/WPA3, 2 WPA3 only
+	{ "ng_wpa3_5g", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG16: wlan2 main AP, same values
+#endif
 #endif
 #ifdef LANTIQ_BSD
         { "smart_connect_x", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },       /* Disable Band Steer Daemon */

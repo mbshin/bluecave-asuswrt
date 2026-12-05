@@ -1866,6 +1866,10 @@ config RTCONFIG_DNSFILTER
 	bool "DNSFilter (Merlin)"
 	default n
 
+config RTCONFIG_NG_WPA3
+	bool "WPA3-Personal (SAE) on the Lantiq fronthaul APs (experimental)"
+	default n
+
 config RTCONFIG_SWRT
 	bool "RTCONFIG_SWRT"
 	default n

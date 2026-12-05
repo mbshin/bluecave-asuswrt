@@ -3517,6 +3517,9 @@ up_merge_hostapd_confs()
 	# Merge hostapd configuration files
 	cat ${CONF_DIR}/${HOSTAPD_PHY_CONF_PREFIX}_${radio_name}.conf ${CONF_DIR}/${HOSTAPD_VAP_CONF_PREFIX}_${radio_name}.conf > ${CONF_DIR}/hostapd_${radio_name}.conf
 	cat ${CONF_DIR}/${HOSTAPD_VAP_CONF_PREFIX}_${radio_name}.*.conf >> ${CONF_DIR}/hostapd_${radio_name}.conf 2>/dev/null
+	# NG16: optional WPA3 (SAE) on the radio's main AP only. The hook exists
+	# only in NG_WPA3 builds and does nothing unless enabled in nvram.
+	[ -x /usr/sbin/ng-wpa3-conf ] && /usr/sbin/ng-wpa3-conf $radio_name ${CONF_DIR}/hostapd_${radio_name}.conf
 
 	## Merge hostapd atf files if ATF enabled
 	# enable or disable are is the Driver scope reading the type from the conf file.

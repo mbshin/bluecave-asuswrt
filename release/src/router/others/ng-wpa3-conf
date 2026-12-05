@@ -1,0 +1,84 @@
+#!/bin/sh
+# NG16: WPA3-Personal (SAE) for the main (fronthaul) AP of one Lantiq radio.
+#
+# Called by the Lantiq wave scripts (up_merge_hostapd_confs) right after they
+# write hostapd_<radio>.conf:   ng-wpa3-conf <radio> <hostapd conf>
+#
+# nvram ng_wpa3_2g (wlan0), ng_wpa3_5g (wlan2):
+#   0 or unset  off: the conf is left exactly as the wave scripts wrote it
+#   1           WPA2/WPA3 transitional: wpa_key_mgmt=WPA-PSK SAE, ieee80211w=1
+#   2           WPA3 only:              wpa_key_mgmt=SAE, ieee80211w=2, no WPS
+#
+# Only the first BSS (the radio's main AP, everything before the first
+# "bss=" line) is changed. Other BSSes (guest, AiMesh backhaul AP) and the
+# backhaul STAs (wlan1/wlan3, wpa_supplicant) are never touched. If the main
+# AP is not plain WPA2-Personal/AES with a passphrase, nothing is changed.
+
+radio="$1"
+conf="$2"
+
+case "$radio" in
+wlan0) var=ng_wpa3_2g ;;
+wlan2) var=ng_wpa3_5g ;;
+*) exit 0 ;;
+esac
+
+mode="$(nvram get $var 2>/dev/null)"
+case "$mode" in
+1) mgmt="WPA-PSK SAE"; pmf=1 ;;
+2) mgmt="SAE"; pmf=2 ;;
+*) exit 0 ;;
+esac
+
+[ -f "$conf" ] || exit 0
+
+log() { logger -t ng-wpa3 "$radio: $*"; }
+
+# Value of key $1 in the main BSS (empty if absent)
+main_get() {
+	awk -v k="$1" '/^bss=/ { exit } index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$conf"
+}
+
+why=""
+[ "$(main_get interface)" = "$radio" ] || why="interface is not $radio"
+[ -z "$why" ] && [ "$(main_get wpa)" != "2" ] && why="wpa is not 2 (WPA2)"
+if [ -z "$why" ]; then
+	case "$(main_get wpa_key_mgmt)" in
+	"WPA-PSK"|"WPA-PSK SAE"|"SAE") ;;
+	*) why="wpa_key_mgmt is not WPA-PSK" ;;
+	esac
+fi
+[ -z "$why" ] && [ "$(main_get rsn_pairwise)" != "CCMP" ] && why="rsn_pairwise is not CCMP (AES)"
+wpa_pw="$(main_get wpa_pairwise)"
+[ -z "$why" ] && [ -n "$wpa_pw" ] && [ "$wpa_pw" != "CCMP" ] && why="wpa_pairwise is not CCMP"
+[ -z "$why" ] && [ -z "$(main_get wpa_passphrase)" ] && why="no wpa_passphrase (SAE needs a passphrase)"
+hidden="$(main_get ignore_broadcast_ssid)"
+[ -z "$why" ] && [ -n "$hidden" ] && [ "$hidden" != "0" ] && why="hidden SSID"
+if [ -n "$why" ]; then
+	log "WPA3 mode $mode requested but not applied: $why"
+	exit 0
+fi
+
+tmp="$conf.ng-wpa3.$$"
+if awk -v mgmt="$mgmt" -v pmf="$pmf" -v mode="$mode" '
+	BEGIN { main = 1 }
+	/^bss=/ { main = 0 }
+	main && /^(ieee80211w|sae_groups|sae_anti_clogging_threshold|sae_sync|assoc_sa_query_max_timeout|assoc_sa_query_retry_timeout|group_mgmt_cipher)=/ { next }
+	main && mode == 2 && /^wps_state=/ { print "wps_state=0"; next }
+	main && /^wpa_key_mgmt=/ {
+		print "wpa_key_mgmt=" mgmt
+		print "ieee80211w=" pmf
+		print "sae_groups=19"
+		next
+	}
+	{ print }
+' "$conf" > "$tmp" && [ -s "$tmp" ]; then
+	mv "$tmp" "$conf"
+else
+	rm -f "$tmp"
+	log "failed to rewrite $conf, left unchanged"
+	exit 0
+fi
+
+log "WPA3 mode $mode applied: wpa_key_mgmt=$mgmt ieee80211w=$pmf sae_groups=19"
+exit 0

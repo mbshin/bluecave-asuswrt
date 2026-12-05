@@ -23,6 +23,36 @@ function initial() {
 	show_menu();
 	initConntrackValues();
 	initLedValues();
+	initWpa3();
+}
+
+/* NG16: WPA3 (SAE) on the main APs; ng_wpa3_* exist only in NG_WPA3 builds */
+var wpa3_orig = ["<% nvram_get("ng_wpa3_2g"); %>", "<% nvram_get("ng_wpa3_5g"); %>"];
+var wl_auth = ["<% nvram_get("wl0_auth_mode_x"); %>", "<% nvram_get("wl1_auth_mode_x"); %>"];
+var wl_crypto = ["<% nvram_get("wl0_crypto"); %>", "<% nvram_get("wl1_crypto"); %>"];
+
+function initWpa3() {
+	var sel = [document.form.ng_wpa3_2g, document.form.ng_wpa3_5g];
+	var i, ok;
+
+	if (wpa3_orig[0] == "" || wpa3_orig[1] == "") {
+		/* not built with NG_WPA3: hide, and keep the fields out of the form */
+		sel[0].disabled = sel[1].disabled = true;
+		return;
+	}
+	document.getElementById("wpa3_table").style.display = "";
+	for (i = 0; i < 2; i++) {
+		sel[i].value = wpa3_orig[i];
+		ok = (wl_auth[i] == "psk2" && wl_crypto[i] == "aes");
+		document.getElementById("wpa3_note" + i).innerHTML = ok ? "" :
+			"Needs WPA2-Personal with AES on this band (Wireless &gt; General); until then this setting has no effect.";
+	}
+}
+
+function wpa3Changed() {
+	return !document.form.ng_wpa3_2g.disabled &&
+		(document.form.ng_wpa3_2g.value != wpa3_orig[0] ||
+		 document.form.ng_wpa3_5g.value != wpa3_orig[1]);
 }
 
 function pad2(n) {
@@ -105,6 +135,13 @@ function applyRule() {
 			return false;
 		}
 		document.form.led_sched.value = off + "-" + on;
+	}
+
+	if (wpa3Changed()) {
+		if (!confirm("Changing WPA3 restarts Wi-Fi on this router (on an AiMesh node also the wireless backhaul, briefly). Clients reconnect; with WPA3 only, devices without WPA3 can no longer join. Continue?"))
+			return false;
+		document.form.action_script.value += ";restart_wireless";
+		document.form.action_wait.value = "30";
 	}
 
 	showLoading();
@@ -286,6 +323,38 @@ function applyRule() {
 							<select name="led_on_m" class="input_option"></select>
 							<br><span>Takes effect once the router clock is synced (NTP). The WPS / reset button still blinks the status light.</span>
 						</td>
+					</tr>
+				</table>
+				<table id="wpa3_table" style="display:none;" width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3"  class="FormTable">
+					<thead>
+						<tr>
+							<td colspan="2">WPA3 (experimental)</td>
+						</tr>
+					</thead>
+					<tr>
+						<th>2.4 GHz main network</th>
+						<td>
+							<select name="ng_wpa3_2g" class="input_option">
+								<option value="0">WPA2 only (as set in Wireless)</option>
+								<option value="1">WPA2/WPA3 transitional (PMF optional)</option>
+								<option value="2">WPA3 only (PMF required, no WPS)</option>
+							</select>
+							<br><span id="wpa3_note0"></span>
+						</td>
+					</tr>
+					<tr>
+						<th>5 GHz main network</th>
+						<td>
+							<select name="ng_wpa3_5g" class="input_option">
+								<option value="0">WPA2 only (as set in Wireless)</option>
+								<option value="1">WPA2/WPA3 transitional (PMF optional)</option>
+								<option value="2">WPA3 only (PMF required, no WPS)</option>
+							</select>
+							<br><span id="wpa3_note1"></span>
+						</td>
+					</tr>
+					<tr>
+						<td colspan="2">Applies to this router's own main 2.4/5 GHz networks only, not to guest networks or the AiMesh backhaul. Uses SAE group 19 (P-256). Not yet tested on the Blue Cave's Wi-Fi hardware: if clients cannot connect, set this back to WPA2. The setting is local to this device: AiMesh does not sync it to or from the main router.</td>
 					</tr>
 				</table>
 				<div class="apply_gen">
