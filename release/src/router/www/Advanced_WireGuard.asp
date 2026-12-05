@@ -22,6 +22,7 @@
 <script language="JavaScript" type="text/javascript" src="/popup.js"></script>
 <script language="JavaScript" type="text/javascript" src="/help.js"></script>
 <script language="JavaSCript" type="text/javascript" src="/js/jquery.js"></script>
+<script language="JavaScript" type="text/javascript" src="/js/qrcode.js"></script>
 <script>
 <% wanlink(); %>
 var wgs_pub = '<% nvram_get("wgs_pub"); %>';
@@ -113,13 +114,28 @@ function showConf(i) {
 		document.getElementById("wg_conf_title").innerHTML = htmlEsc(c[0]);
 		document.getElementById("wg_conf").value = "Keys are generated when you click Apply with the server enabled.";
 		document.getElementById("wg_conf_dl").style.display = "none";
+		document.getElementById("wg_qr").style.display = "none";
 	} else {
 		document.getElementById("wg_conf_title").innerHTML = "Client config: " + htmlEsc(c[0]);
 		document.getElementById("wg_conf").value = clientConf(i);
 		document.getElementById("wg_conf_dl").style.display = "";
 		document.getElementById("wg_conf_dl").setAttribute("data-idx", i);
+		showQR(clientConf(i));
 	}
 	box.style.display = "";
+}
+
+function showQR(text) {
+	var q = document.getElementById("wg_qr");
+	try {
+		var qr = qrcode(0, "L");
+		qr.addData(text);
+		qr.make();
+		q.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4 });
+		q.style.display = "inline-block";
+	} catch (e) {
+		q.style.display = "none";
+	}
 }
 
 function downloadConf() {
@@ -325,8 +341,9 @@ function applyRule() {
                 <div id="wg_conf_box" style="display:none;margin-top:10px;">
                   <div class="formfontdesc" id="wg_conf_title"></div>
                   <textarea class="wg_conf" id="wg_conf" readonly></textarea>
+                  <div id="wg_qr" style="display:none;background:#fff;padding:4px;margin-top:6px;" title="Scan with the WireGuard app: + / Create from QR code"></div>
                   <div style="margin-top:4px;"><input type="button" class="button_gen" id="wg_conf_dl" onclick="downloadConf();" value="Download .conf"></div>
-                  <div class="formfontdesc" style="margin-top:4px;">This config holds the client's private key: share it only with that device.</div>
+                  <div class="formfontdesc" style="margin-top:4px;">Scan the QR code with the WireGuard phone app (+ → Create from QR code), or download the file. Both hold the client's private key: show or share them only with that device.</div>
                 </div>
 
                 <div class="apply_gen">

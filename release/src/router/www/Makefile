@@ -382,6 +382,7 @@ ifneq ($(RTCONFIG_DNSFILTER),y)
 endif
 ifneq ($(RTCONFIG_WIREGUARD),y)
 	rm -f $(INSTALLDIR)/www/Advanced_WireGuard.asp
+	rm -f $(INSTALLDIR)/www/js/qrcode.js
 endif
 ifneq ($(RTCONFIG_YANDEXDNS),y)
 	rm -rf $(INSTALLDIR)/www/YandexDNS.asp
