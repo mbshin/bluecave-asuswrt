@@ -315,8 +315,10 @@ static void safe_leave(int signo){
 	signal(SIGINT, SIG_IGN);
 
 	FD_ZERO(&allset);
-	close(http_sock);
-	close(dns_sock);
+	if(http_sock >= 0)
+		close(http_sock);
+	if(dns_sock >= 0)
+		close(dns_sock);
 
 	for(i = 0; i < MAX_USER && client[i].sfd < maxfd; ++i){
 		if(client[i].sfd != -1){
@@ -2920,6 +2922,20 @@ int wanduck_main(int argc, char *argv[]){
 			dns_servport = (char *)argv[2];
 	}
 
+#if defined(RTCONFIG_LANTIQ) && !defined(RTCONFIG_REDIRECT_DNAME)
+	/* Blue Cave NG: the redirect HTTP (18017) and DNS (18018) servers are
+	 * only reached through the DNAT rules of router/repeater mode. In AP
+	 * mode (incl. AiMesh nodes) without REDIRECT_DNAME nothing redirects to
+	 * them, so do not open them; select() then only serves as the timer.
+	 */
+	if(sw_mode() == SW_MODE_AP){
+		http_sock = -1;
+		dns_sock = -1;
+		_dprintf("wanduck: AP mode, redirect servers not started\n");
+	}
+	else
+#endif
+	{
 	if(build_socket(http_servport, dns_servport, &http_sock, &dns_sock) < 0){
 		_dprintf("\n*** Fail to build socket! ***\n");
 		exit(0);
@@ -2927,6 +2943,7 @@ int wanduck_main(int argc, char *argv[]){
 	if(fcntl(dns_sock, F_SETFL, fcntl(dns_sock, F_GETFL, 0) | O_NONBLOCK) < 0){
 		_dprintf("wanduck set dnssock [%d] nonblock fail !\n", dns_sock);
 		exit(0);
+	}
 	}
 
 	FILE *fp = fopen(WANDUCK_PID_FILE, "w");
@@ -2940,8 +2957,10 @@ int wanduck_main(int argc, char *argv[]){
 	maxi = -1;
 
 	FD_ZERO(&allset);
-	FD_SET(http_sock, &allset);
-	FD_SET(dns_sock, &allset);
+	if(http_sock >= 0)
+		FD_SET(http_sock, &allset);
+	if(dns_sock >= 0)
+		FD_SET(dns_sock, &allset);
 
 	for(fd_i = 0; fd_i < MAX_USER; ++fd_i){
 		client[fd_i].sfd = -1;
@@ -4576,12 +4595,12 @@ WANDUCK_SELECT:
 			continue;
 
 
-		if(FD_ISSET(dns_sock, &rset)){
+		if(dns_sock >= 0 && FD_ISSET(dns_sock, &rset)){
 			run_dns_serv(dns_sock);
 			if(--nready <= 0)
 				continue;
 		}
-		else if(FD_ISSET(http_sock, &rset)){
+		else if(http_sock >= 0 && FD_ISSET(http_sock, &rset)){
 			if((cur_sockfd = accept(http_sock, (struct sockaddr *)&cliaddr, (socklen_t *)&clilen)) <= 0){
 				perror("http accept");
 				continue;
