@@ -297,6 +297,8 @@ extern void restart_leds(void);
 extern int health_sample_main(int argc, char *argv[]);
 extern void restart_health(void);
 #endif
+/* harden.c: Blue Cave NG runtime sysctl hardening (nvram ng_harden) */
+extern void harden_sysctls(void);
 /* adblock.c: DNS ad-blocking (dnsmasq conf-file from blocklists) */
 #define ADBLOCK_CONF	"/tmp/adblock/adblock.conf"
 extern int adblock_main(int argc, char *argv[]);

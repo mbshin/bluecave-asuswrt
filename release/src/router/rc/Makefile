@@ -333,6 +333,7 @@ ifeq ($(words $(BLUECAVE_NG_PUBKEY)),1)
 swrt.o: CFLAGS += -DNG_RELEASE_PUBKEY=\"$(BLUECAVE_NG_PUBKEY)\"
 endif
 OBJS += backup.o
+OBJS += harden.o
 OBJS += adblock.o
 ifeq ($(RTCONFIG_WIREGUARD),y)
 OBJS += wireguard.o wgclient.o

@@ -6270,6 +6270,8 @@ int start_firewall(int wanunit, int lanunit)
 
 leave:
 	file_unlock(lock);
+	/* Blue Cave NG: re-assert after the firewall tweaks, before firewall-start */
+	harden_sysctls();
 	run_custom_script("firewall-start", 0, wan_if, NULL);
 	return 0;
 }
