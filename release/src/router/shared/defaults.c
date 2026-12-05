@@ -1458,6 +1458,9 @@ struct nvram_tuple router_defaults[] = {
 	{ "led_sched", "2300-0700", CKN_STR16, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: LEDs-off window HHMM-HHMM
 	{ "health_enable", "1", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: Tools -> Health sampler (5 min, 48 h in /tmp)
 	{ "health_jffs", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: daily copy of the health history to /jffs
+	{ "trafficmon_enable", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: Tools -> Traffic per-device counters (1 min, router mode)
+	{ "trafficmon_jffs", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: daily copy of the traffic history to /jffs
+	{ "trafficmon_days", "62", CKN_STR3, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	// NG: days of daily traffic totals kept (7-400)
 #endif
 #ifdef LANTIQ_BSD
         { "smart_connect_x", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },       /* Disable Band Steer Daemon */

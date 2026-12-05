@@ -138,6 +138,7 @@ define(function(){
 				tab: [
 					{url: "Tools_Sysinfo.asp", tabName: "Sysinfo"},
 					{url: "Tools_Health.asp", tabName: "Health"},
+					{url: "Tools_Traffic.asp", tabName: "Traffic"},
 					{url: "Tools_OtherSettings.asp", tabName: "Other Settings"},
 					{url: "Softcenter.asp", tabName: "<#Softcenter_tool#>"},
 					{url: "NULL", tabName: "__INHERIT__"}

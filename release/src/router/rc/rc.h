@@ -296,6 +296,10 @@ extern void restart_leds(void);
 /* health.c: Blue Cave NG health history (Tools -> Health) */
 extern int health_sample_main(int argc, char *argv[]);
 extern void restart_health(void);
+/* trafficmon.c: per-device traffic statistics (Tools -> Traffic) */
+extern int trafficmon_main(int argc, char *argv[]);
+extern void restart_trafficmon(void);
+extern void trafficmon_firewall(void);
 #endif
 /* harden.c: Blue Cave NG runtime sysctl hardening (nvram ng_harden) */
 extern void harden_sysctls(void);

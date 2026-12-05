@@ -800,6 +800,7 @@ static const applets_t applets[] = {
 #ifdef RTCONFIG_LANTIQ
 	{ "wave_monitor",		wave_monitor_main		},
 	{ "health_sample",		health_sample_main		},
+	{ "trafficmon",			trafficmon_main			},
 #endif
 #if defined(RTCONFIG_USB) && !defined(RTCONFIG_NO_USBPORT)
 	{ "usbled",			usbled_main			},

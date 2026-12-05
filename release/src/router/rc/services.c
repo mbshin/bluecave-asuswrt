@@ -8654,6 +8654,7 @@ start_services(void)
 #endif
 #ifdef RTCONFIG_LANTIQ
 	restart_health();
+	restart_trafficmon();
 #endif
 	start_backup();
 	adblock_cron();
@@ -14236,6 +14237,10 @@ _dprintf("test 2. turn off the USB power during %d seconds.\n", reset_seconds[re
 	else if (strcmp(script, "health") == 0)
 	{
 		if(action & RC_SERVICE_START) restart_health();
+	}
+	else if (strcmp(script, "trafficmon") == 0)
+	{
+		if(action & RC_SERVICE_START) restart_trafficmon();
 	}
 #endif
 	else if (strcmp(script, "backup") == 0)

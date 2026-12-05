@@ -6272,6 +6272,10 @@ leave:
 	file_unlock(lock);
 	/* Blue Cave NG: re-assert after the firewall tweaks, before firewall-start */
 	harden_sysctls();
+#ifdef RTCONFIG_LANTIQ
+	/* the restore dropped the per-device counting chains: put them back */
+	trafficmon_firewall();
+#endif
 	run_custom_script("firewall-start", 0, wan_if, NULL);
 	return 0;
 }

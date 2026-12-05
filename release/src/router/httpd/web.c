@@ -6113,6 +6113,29 @@ static int ej_health_data(int eid, webs_t wp, int argc, char_t **argv)
 	fclose(fp);
 	return ret;
 }
+
+/* bluecave-ng: Tools -> Traffic. Writes the per-device history
+ * (rc/trafficmon.c) verbatim, keeping only the characters it can contain. */
+static int ej_trafficmon_data(int eid, webs_t wp, int argc, char_t **argv)
+{
+	FILE *fp;
+	char buf[1024];
+	size_t n, i, j;
+	int ret = 0;
+
+	if ((fp = fopen("/tmp/trafficmon/traffic.txt", "r")) == NULL)
+		return 0;
+	while ((n = fread(buf, 1, sizeof(buf) - 1, fp)) > 0) {
+		for (i = j = 0; i < n; i++) {
+			if (isalnum((unsigned char)buf[i]) || (buf[i] && strchr(" .:-_\n", buf[i])))
+				buf[j++] = buf[i];
+		}
+		buf[j] = 0;
+		ret += websWrite(wp, "%s", buf);
+	}
+	fclose(fp);
+	return ret;
+}
 #endif
 
 static int get_machine_name(int eid, webs_t wp, int argc, char_t **argv)
@@ -25173,6 +25196,7 @@ struct ej_handler ej_handlers[] = {
 #endif
 #ifdef RTCONFIG_LANTIQ
 	{ "health_data", ej_health_data},
+	{ "trafficmon_data", ej_trafficmon_data},
 #endif
 	{ "get_machine_name" , get_machine_name},
 	{ "dhcp_leases", ej_dhcp_leases},
@@ -25747,6 +25771,8 @@ struct AiMesh_whitelist AiMesh_whitelists[] = {
 #ifdef RTCONFIG_LANTIQ
 	{"Tools_Health.asp", NULL},
 	{"ajax_health.asp", NULL},
+	{"Tools_Traffic.asp", NULL},
+	{"ajax_trafficmon.asp", NULL},
 #endif
 	{"update_clients.asp", NULL},
 	{"ajax_status.xml", NULL },
