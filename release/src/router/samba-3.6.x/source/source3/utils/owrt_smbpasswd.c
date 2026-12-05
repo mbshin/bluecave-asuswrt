@@ -32,6 +32,8 @@ static void md4hash(const char *passwd, uchar p16[16])
 	int i;
 
 	len = strlen(passwd);
+	if (len > 128)
+		len = 128;
 	for (i = 0; i < len; i++) {
 #if __BYTE_ORDER == __LITTLE_ENDIAN
 		wpwd[i] = (unsigned char)passwd[i];
@@ -57,7 +59,7 @@ static bool find_passwd_line(FILE *fp, const char *user, char **next)
 
 		p1 = strchr(buf, ':');
 
-		if (p1 - buf != strlen(user))
+		if (!p1 || p1 - buf != strlen(user))
 			continue;
 
 		if (strncmp(buf, user, p1 - buf) != 0)
@@ -94,7 +96,7 @@ static int find_uid_for_user(const char *user)
 
 	p2++;
 	p3 = strchr(p2, ':');
-	if (!p1)
+	if (!p3)
 		goto out;
 
 	*p3 = '\0';
@@ -183,14 +185,14 @@ int main(int argc, char **argv)
 	if(strcmp(argv[1], "-del") == 0) {
 		delete = true;
 		user = argv[2];
+	} else {
+		add = true;
+		user = argv[1];
 		uid = find_uid_for_user(user);
 		if (uid < 0) {
 			fprintf(stderr, "Could not find user '%s' in /etc/passwd\n", user);
 			return 2;
 		}
-	} else {
-		add = true;
-		user = argv[1];
 	}
 
 	fp = fopen(smbpasswd, (stat(smbpasswd, &st) == 0) && (!S_ISDIR(st.st_mode)) ? "r+" : "w+");
@@ -201,7 +203,7 @@ int main(int argc, char **argv)
 
 	found = find_passwd_line(fp, user, NULL);
 	if (!add && !found) {
-		fprintf(stderr, "Could not find user '%s' in %s\n", smbpasswd, user);
+		fprintf(stderr, "Could not find user '%s' in %s\n", user, smbpasswd);
 		return 3;
 	}
 
