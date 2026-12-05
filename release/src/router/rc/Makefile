@@ -326,6 +326,11 @@ OBJS += $(if $(wildcard conn_diag.c),conn_diag.o,prebuild/conn_diag.o)
 endif
 
 OBJS += swrt.o
+# Blue Cave NG: release signing public key (64 hex chars) for the update
+# check, passed by the release workflow: make ... BLUECAVE_NG_PUBKEY=<hex>
+ifeq ($(words $(BLUECAVE_NG_PUBKEY)),1)
+swrt.o: CFLAGS += -DNG_RELEASE_PUBKEY=\"$(BLUECAVE_NG_PUBKEY)\"
+endif
 ifeq ($(RTCONFIG_WIREGUARD),y)
 OBJS += wireguard.o wgclient.o
 endif

@@ -36,6 +36,13 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <ctype.h>
+#ifdef RTCONFIG_HTTPS
+#include <openssl/opensslv.h>
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+#include <openssl/evp.h>
+#define NG_HAVE_ED25519
+#endif
+#endif
 #ifndef MNT_DETACH
 #define MNT_DETACH	0x00000002
 #endif
@@ -660,6 +667,17 @@ int curl_download_swrt(const char *url, const char *file_path, long timeout, con
  */
 #define NG_RELEASES_API		"https://api.github.com/repos/mbshin/bluecave-ng/releases/latest"
 #define NG_RELEASES_PAGE	"https://github.com/mbshin/bluecave-ng/releases/tag/"
+#define NG_RELEASES_DL		"https://github.com/mbshin/bluecave-ng/releases/download/"
+/*
+ * Ed25519 public key of the release signing key (keys/release.pub in
+ * mbshin/bluecave-ng), as 64 hex characters of the raw 32-byte key. The
+ * release workflow passes it with make BLUECAVE_NG_PUBKEY=...; builds without
+ * it skip the signature check. See docs/SIGNING.md in that repo.
+ */
+#ifndef NG_RELEASE_PUBKEY
+#define NG_RELEASE_PUBKEY	""
+#endif
+#define NG_SUMS_MAX		4096
 
 static int ng_version(const char *extendno)
 {
@@ -690,10 +708,33 @@ static int ng_release_from_json(const char *json, char *tag, size_t len)
 	return tag[0] ? n : 0;
 }
 
-static int ng_fetch(const char *url, const char *path)
+struct ng_sink {
+	FILE *fp;
+	size_t left;	/* bytes still allowed; (size_t) -1 = no limit */
+};
+
+static size_t ng_write(void *ptr, size_t size, size_t nmemb, void *arg)
+{
+	struct ng_sink *s = arg;
+	size_t n = size * nmemb;
+
+	if (s->left != (size_t) -1) {
+		if (n > s->left)
+			return 0;	/* too big: abort the transfer */
+		s->left -= n;
+	}
+	return fwrite(ptr, 1, n, s->fp);
+}
+
+/*
+ * HTTPS GET of url into path. max > 0 caps the size and lets the request
+ * follow HTTPS redirects (release assets redirect to GitHub's CDN).
+ */
+static int ng_fetch(const char *url, const char *path, size_t max)
 {
 	const char *ca = f_exists("/etc/ssl/certs/ca-certificates.crt") ?
 		"/etc/ssl/certs/ca-certificates.crt" : "/rom/etc/ssl/certs/ca-certificates.crt";
+	struct ng_sink sink;
 	long code = 0;
 	CURLcode ret;
 	CURL *curl;
@@ -701,6 +742,8 @@ static int ng_fetch(const char *url, const char *path)
 
 	if (!(fp = fopen(path, "wb")))
 		return -1;
+	sink.fp = fp;
+	sink.left = max ? max : (size_t) -1;
 	curl_global_init(CURL_GLOBAL_ALL);
 	if (!(curl = curl_easy_init())) {
 		fclose(fp);
@@ -714,8 +757,14 @@ static int ng_fetch(const char *url, const char *path)
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, "bluecave-ng-update-check");
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
-	curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
-	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, wirtefunc);
+	if (max) {
+		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+		curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+		curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+		curl_easy_setopt(curl, CURLOPT_MAXFILESIZE, (long) max);
+	}
+	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, ng_write);
 	ret = curl_easy_perform(curl);
 	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
 	curl_easy_cleanup(curl);
@@ -723,11 +772,112 @@ static int ng_fetch(const char *url, const char *path)
 	return (ret == CURLE_OK && code == 200) ? 0 : -1;
 }
 
+enum { NG_SIG_NOKEY, NG_SIG_MISSING, NG_SIG_BAD, NG_SIG_OK };
+
+#ifdef NG_HAVE_ED25519
+static int ng_hexval(int c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+/* First line of SHA256SUMS: "<64 hex>  <file>". hash gets 65 bytes. */
+static void ng_sums_line(const unsigned char *m, size_t len, char *hash, char *name, size_t namelen)
+{
+	size_t i, n = 0;
+
+	hash[0] = name[0] = '\0';
+	if (len < 67 || namelen < 2)
+		return;
+	for (i = 0; i < 64; i++)
+		if (ng_hexval(m[i]) < 0)
+			return;
+	if (m[64] != ' ' || (m[65] != ' ' && m[65] != '*'))
+		return;
+	for (i = 66; i < len && m[i] != '\n' && n < namelen - 1; i++) {
+		if (!isalnum(m[i]) && m[i] != '.' && m[i] != '_' && m[i] != '-')
+			return;
+		name[n++] = m[i];
+	}
+	if (!n || (i < len && m[i] != '\n'))
+		return;
+	name[n] = '\0';
+	memcpy(hash, m, 64);
+	hash[64] = '\0';
+}
+#endif
+
+/*
+ * Download SHA256SUMS and SHA256SUMS.sig of release tag (already validated by
+ * ng_release_from_json) and check the Ed25519 signature against the compiled-in
+ * release key. Only the result is reported; nothing is installed.
+ */
+static int ng_check_signature(const char *tag, char *hash, char *name, size_t namelen)
+{
+#ifdef NG_HAVE_ED25519
+	const char *hex = NG_RELEASE_PUBKEY, *sums = "/tmp/ng_SHA256SUMS", *sigf = "/tmp/ng_SHA256SUMS.sig";
+	unsigned char pk[32], sig[65], msg[NG_SUMS_MAX];
+	size_t mlen = 0, slen = 0;
+	EVP_PKEY *pkey = NULL;
+	EVP_MD_CTX *ctx = NULL;
+	int i, h, l, got_sig = 0, r;
+	char url[200];
+	FILE *fp;
+
+	hash[0] = name[0] = '\0';
+	if (strlen(hex) != 64)
+		return NG_SIG_NOKEY;
+	for (i = 0; i < 32; i++) {
+		if ((h = ng_hexval(hex[2 * i])) < 0 || (l = ng_hexval(hex[2 * i + 1])) < 0)
+			return NG_SIG_NOKEY;
+		pk[i] = (h << 4) | l;
+	}
+
+	snprintf(url, sizeof(url), "%s%s/SHA256SUMS", NG_RELEASES_DL, tag);
+	if (ng_fetch(url, sums, NG_SUMS_MAX) == 0 && (fp = fopen(sums, "rb"))) {
+		mlen = fread(msg, 1, sizeof(msg), fp);
+		fclose(fp);
+		snprintf(url, sizeof(url), "%s%s/SHA256SUMS.sig", NG_RELEASES_DL, tag);
+		if (ng_fetch(url, sigf, NG_SUMS_MAX) == 0 && (fp = fopen(sigf, "rb"))) {
+			got_sig = 1;
+			slen = fread(sig, 1, sizeof(sig), fp);	/* 65: catches a longer file */
+			fclose(fp);
+		}
+	}
+	unlink(sums);
+	unlink(sigf);
+	if (!got_sig || !mlen)
+		return NG_SIG_MISSING;
+	if (slen != 64)
+		return NG_SIG_BAD;
+
+	r = NG_SIG_BAD;
+	if ((pkey = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL, pk, sizeof(pk)))
+	 && (ctx = EVP_MD_CTX_new())
+	 && EVP_DigestVerifyInit(ctx, NULL, NULL, NULL, pkey) == 1
+	 && EVP_DigestVerify(ctx, sig, 64, msg, mlen) == 1) {
+		r = NG_SIG_OK;
+		ng_sums_line(msg, mlen, hash, name, namelen);
+	}
+	EVP_MD_CTX_free(ctx);
+	EVP_PKEY_free(pkey);
+	return r;
+#else
+	hash[0] = name[0] = '\0';
+	return NG_SIG_NOKEY;
+#endif
+}
+
 static int ng_firmware_check_update(void)
 {
 	const char *fwinfo = "/tmp/wlan_update.txt", *note = "/tmp/release_note0.txt";
-	char tag[32], info[100];
-	int cur = ng_version(RT_EXTENDNO), latest = 0;
+	char tag[32], info[100], hash[65], name[80];
+	int cur = ng_version(RT_EXTENDNO), latest = 0, sig;
 	char *buf;
 	FILE *fp;
 
@@ -747,7 +897,7 @@ static int ng_firmware_check_update(void)
 	unlink(note);
 
 	snprintf(info, sizeof(info), "3004_%s_%s", nvram_safe_get("buildno"), RT_EXTENDNO);
-	if (ng_fetch(NG_RELEASES_API, fwinfo) == 0 && (buf = read_whole_file(fwinfo))) {
+	if (ng_fetch(NG_RELEASES_API, fwinfo, 0) == 0 && (buf = read_whole_file(fwinfo))) {
 		latest = ng_release_from_json(buf, tag, sizeof(tag));
 		free(buf);
 	} else {
@@ -769,11 +919,24 @@ static int ng_firmware_check_update(void)
 		nvram_set("webs_state_info", info);
 		nvram_set("webs_state_REQinfo", info);
 		nvram_set("webs_state_flag", "1");
+		sig = ng_check_signature(tag, hash, name, sizeof(name));
+		FWUPDATE_DBG("---- NG: %s signature: %s ----", tag, sig == NG_SIG_OK ? "verified" :
+			sig == NG_SIG_BAD ? "BAD" : sig == NG_SIG_MISSING ? "missing" : "not checked");
 		if ((fp = fopen(note, "w"))) {
-			fprintf(fp, "Blue Cave NG %s is available:\n%s%s\n\n"
-				"Download it from that page and install it with the one-shot trial boot "
+			fprintf(fp, "Blue Cave NG %s is available:\n%s%s\n\n", tag, NG_RELEASES_PAGE, tag);
+			if (sig == NG_SIG_BAD)
+				fprintf(fp, "WARNING: the signature of this release's SHA256SUMS did NOT verify "
+					"against the Blue Cave NG release key. Do not install it.\n\n");
+			else if (sig == NG_SIG_OK)
+				fprintf(fp, "Signature: this release's SHA256SUMS is signed with the Blue Cave NG "
+					"release key (checked by this router).%s%s%s%s\n"
+					"Check the downloaded file yourself as described in docs/SIGNING.md.\n\n",
+					hash[0] ? "\nSHA-256 " : "", name, hash[0] ? ": " : "", hash);
+			else if (sig == NG_SIG_MISSING)
+				fprintf(fp, "Signature: not checked (no SHA256SUMS.sig, or it could not be downloaded).\n\n");
+			fprintf(fp, "Download it from that page and install it with the one-shot trial boot "
 				"described in the project's docs/FLASHING.md. Upgrading from this page is "
-				"disabled on Blue Cave NG.\n", tag, NG_RELEASES_PAGE, tag);
+				"disabled on Blue Cave NG.\n");
 			fclose(fp);
 		}
 	} else {
