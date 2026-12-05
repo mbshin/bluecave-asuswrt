@@ -638,6 +638,27 @@ send_token_headers( int status, char* title, char* extra_header, char* mime_type
     (void) fprintf( conn_fp, "\r\n" );
 }
 
+#if defined(RTCONFIG_SOFTCENTER)
+/* softcenter result URLs that are served without login:
+ * exactly "_resp/<digits>" or "_result/<digits>" (see do_dbresp_cgi/do_result_cgi).
+ */
+static int is_sc_resp_url(const char *u)
+{
+	const char *p = NULL;
+
+	if (strncmp(u, "_resp/", 6) == 0)
+		p = u + 6;
+	else if (strncmp(u, "_result/", 8) == 0)
+		p = u + 8;
+	if (p == NULL || *p == '\0')
+		return 0;
+	for (; *p; p++)
+		if (!isdigit((unsigned char)*p))
+			return 0;
+	return 1;
+}
+#endif
+
 /* Simple shell-style filename matcher.  Only does ? * and **, and multiple
 ** patterns separated by |.  Returns 1 or 0.
 */
@@ -1196,7 +1217,7 @@ handle_request(void)
 			}else{
 				if((strncmp(file, "Main_Login.asp", 14)==0 && login_error_status == LOGINLOCK)|| strstr(url, ".png")){
 #if defined(RTCONFIG_SOFTCENTER)
-				}else if(strstr(url, "_resp") || strstr(url, "_result")){
+				}else if(is_sc_resp_url(url)){
 #endif
 				}else{
 					send_login_page(fromapp, LOGINLOCK, url, NULL, login_dt, NOLOGINTRY);
@@ -1215,7 +1236,7 @@ handle_request(void)
 			}else{
 				if((strncmp(file, "Main_Login.asp", 14)==0 && login_error_status == LOGINLOCK)|| strstr(url, ".png")){
 #if defined(RTCONFIG_SOFTCENTER)
-				}else if(strstr(url, "_resp") || strstr(url, "_result")){
+				}else if(is_sc_resp_url(url)){
 #endif
 				}else{
 					send_login_page(fromapp, LOGINLOCK, url, NULL, login_dt, NOLOGINTRY);
@@ -1266,7 +1287,7 @@ handle_request(void)
 			nvram_set("httpd_handle_request", url);
 			nvram_set_int("httpd_handle_request_fromapp", fromapp);
 #if defined(RTCONFIG_SOFTCENTER)
-			if(login_state==3 && !fromapp && !strstr(url, "_resp") && !strstr(url, "_result")){
+			if(login_state==3 && !fromapp && !is_sc_resp_url(url)){
 #else
 			if(login_state==3 && !fromapp) { // few pages can be shown even someone else login
 #endif
@@ -1299,7 +1320,7 @@ handle_request(void)
 				else if((mime_exception&MIME_EXCEPTION_NOAUTH_ALL)) {
 				}
 #if defined(RTCONFIG_SOFTCENTER)
-				else if(strstr(url, "_resp") || strstr(url, "_result")){
+				else if(is_sc_resp_url(url)){
 				}
 #endif
 				else {
@@ -1341,7 +1362,7 @@ handle_request(void)
 					}
 				}
 #if defined(RTCONFIG_SOFTCENTER)
-			}else if(strstr(url, "_resp") || strstr(url, "_result")){
+			}else if(is_sc_resp_url(url)){
 #endif
 			}else{
 				if(do_referer&CHECK_REFERER){
