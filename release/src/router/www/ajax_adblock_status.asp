@@ -1,0 +1,1 @@
+adblock_status = { state: "<% nvram_clean_get("adblock_state"); %>", status: "<% nvram_clean_get("adblock_status"); %>", count: "<% nvram_clean_get("adblock_count"); %>", time: "<% nvram_clean_get("adblock_time"); %>" };

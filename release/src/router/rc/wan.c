@@ -2725,6 +2725,9 @@ wan_up(const char *pwan_ifname)
 	stop_ddns();
 	start_ddns();
 
+	/* blocklist download, if due (needs the time: NTP sync does it otherwise) */
+	adblock_check();
+
 #ifdef RTCONFIG_VPNC
 #ifdef RTCONFIG_VPN_FUSION
 	start_vpnc();

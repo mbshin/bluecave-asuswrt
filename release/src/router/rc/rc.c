@@ -940,6 +940,7 @@ static const applets_t applets[] = {
 	{ "adtbw",			adtbw_main		},
 #endif
 	{ "toolbox",			swrt_toolbox		},
+	{ "adblock",			adblock_main		},
 	{NULL, NULL}
 };
 

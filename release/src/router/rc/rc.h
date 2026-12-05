@@ -297,6 +297,13 @@ extern void restart_leds(void);
 extern int health_sample_main(int argc, char *argv[]);
 extern void restart_health(void);
 #endif
+/* adblock.c: DNS ad-blocking (dnsmasq conf-file from blocklists) */
+#define ADBLOCK_CONF	"/tmp/adblock/adblock.conf"
+extern int adblock_main(int argc, char *argv[]);
+extern void adblock_dnsmasq(FILE *fp);
+extern void adblock_cron(void);
+extern void start_adblock(void);
+extern void adblock_check(void);
 extern int ate_get_fw_upgrade_state(void);
 extern void set_IpAddr_Lan(const char *);
 extern void get_IpAddr_Lan();

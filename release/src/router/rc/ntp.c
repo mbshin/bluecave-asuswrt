@@ -84,6 +84,7 @@ static void ntp_service()
 		if (nvram_get_int("dnspriv_enable") == 1)
 			notify_rc("restart_stubby");	/* now certificates can be checked */
 #endif
+		adblock_check();	/* blocklist download over TLS */
 #ifdef RTCONFIG_DISK_MONITOR
 		notify_rc("restart_diskmon");
 #endif

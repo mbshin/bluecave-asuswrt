@@ -172,6 +172,7 @@ define(function(){
 				tab: [
 					{url: "Advanced_LAN_Content.asp", tabName: "<#menu5_2_1#>"},
 					{url: "DNSFilter.asp", tabName: "DNSFilter"},
+					{url: "Advanced_AdBlock_Content.asp", tabName: "Ad-blocking"},
 					{url: "Advanced_DHCP_Content.asp", tabName: "<#menu5_2_2#>"},
 					{url: "Advanced_MultiSubnet_Content.asp", tabName: "<#menu5_2_2#>"},
 					{url: "Advanced_GWStaticRoute_Content.asp", tabName: "<#menu5_2_3#>"},
@@ -715,6 +716,10 @@ define(function(){
 
 				if(amesh_support && (!isSwMode("rt") && !isSwMode("ap")))
 					retArray.push("Advanced_Roaming_Block_Content.asp");
+
+				/* DNS ad-blocking needs the router's dnsmasq: router mode only */
+				if(!isSwMode("rt"))
+					retArray.push("Advanced_AdBlock_Content.asp");
 
 				/* System Status Changed */
 				// --

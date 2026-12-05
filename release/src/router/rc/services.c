@@ -1841,6 +1841,10 @@ void start_dnsmasq(void)
 	if (dnspriv_active())
 		fprintf(fp, "address=/use-application-dns.net/\n");
 #endif
+	/* DNS ad-blocking (router mode): blocklist from adblock.c. Its domain
+	 * rules only answer for listed names; upstream (stubby or the WAN
+	 * servers), DHCP options and DNSFilter are unchanged. */
+	adblock_dnsmasq(fp);
 	append_custom_config("dnsmasq.conf", fp);
 	/* close fp move to the last */
 	fclose(fp);
@@ -8652,6 +8656,7 @@ start_services(void)
 	restart_health();
 #endif
 	start_backup();
+	adblock_cron();
 #ifdef RTCONFIG_LETSENCRYPT
 	start_letsencrypt();
 #endif
@@ -13011,6 +13016,20 @@ check_ddr_done:
 	{
 		if(action & RC_SERVICE_STOP) stop_dnsmasq();
 		if(action & RC_SERVICE_START) start_dnsmasq();
+	}
+	else if (strcmp(script, "adblock") == 0)
+	{
+		/* settings changed: cron job, rebuild the list, restart dnsmasq */
+		if(action & RC_SERVICE_START) {
+			start_adblock();
+			stop_dnsmasq();
+			start_dnsmasq();
+		}
+	}
+	else if (strcmp(script, "adblock_update") == 0)
+	{
+		/* "Update now" in the web UI */
+		if(action & RC_SERVICE_START) xstart("adblock", "update", "-f");
 	}
 #ifdef RTCONFIG_SOFTCENTER
 	else if (strcmp(script, "skipd") == 0)
