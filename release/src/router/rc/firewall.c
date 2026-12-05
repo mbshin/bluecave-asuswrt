@@ -2458,6 +2458,33 @@ void write_access_restriction(FILE *fp)
 	}
 }
 
+#ifdef RTCONFIG_SSH
+/* bluecave-ng: Asuswrt-Merlin's SSH brute-force protection (sshd_bfp).
+ * A source opening a 4th new SSH connection within 60 s is dropped (and keeps
+ * being dropped while it retries). Merlin only covers WAN; here the jump sits
+ * before the LAN accept so LAN clients are covered too. The chain RETURNs
+ * otherwise, so the normal LAN / "LAN & WAN" accept rules still decide. */
+static void write_sshd_bfp(FILE *fp, FILE *fp_ipv6, const char *logdrop)
+{
+	int port = nvram_get_int("sshd_port") ? : 22;
+	FILE *f[2] = { fp, fp_ipv6 };
+	int i;
+
+	if (!nvram_get_int("sshd_enable") || !nvram_match("sshd_bfp", "1"))
+		return;
+
+	for (i = 0; i < 2; i++) {
+		if (!f[i])
+			continue;
+		fprintf(f[i], "-N SSHBFP\n");
+		fprintf(f[i], "-A SSHBFP -m recent --set --name SSH --rsource\n");
+		fprintf(f[i], "-A SSHBFP -m recent --update --seconds 60 --hitcount 4 --name SSH --rsource -j %s\n", logdrop);
+		fprintf(f[i], "-A SSHBFP -j RETURN\n");
+		fprintf(f[i], "-A INPUT -p tcp --dport %d -m state --state NEW -j SSHBFP\n", port);
+	}
+}
+#endif
+
 /* Rules for LW Filter and MAC Filter
  * MAC ACCEPT
  *     ACCEPT -> MACS
@@ -3257,6 +3284,14 @@ TRACE_PT("writing Parental Control\n");
 
 		/* Specific IP access restriction */
 		write_access_restriction(fp);
+
+#ifdef RTCONFIG_SSH
+#ifdef RTCONFIG_IPV6
+		write_sshd_bfp(fp, ipv6_enabled() ? fp_ipv6 : NULL, logdrop);
+#else
+		write_sshd_bfp(fp, NULL, logdrop);
+#endif
+#endif
 
 #ifdef RTCONFIG_PROTECTION_SERVER
 		if (nvram_get_int("telnetd_enable") != 0
@@ -4371,6 +4406,14 @@ TRACE_PT("writing Parental Control\n");
 
 		/* Specific IP access restriction */
 		write_access_restriction(fp);
+
+#ifdef RTCONFIG_SSH
+#ifdef RTCONFIG_IPV6
+		write_sshd_bfp(fp, ipv6_enabled() ? fp_ipv6 : NULL, logdrop);
+#else
+		write_sshd_bfp(fp, NULL, logdrop);
+#endif
+#endif
 
 #ifdef RTCONFIG_PROTECTION_SERVER
 		if (nvram_get_int("telnetd_enable") != 0

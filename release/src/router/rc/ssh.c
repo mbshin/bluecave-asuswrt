@@ -81,6 +81,57 @@ static void check_host_keys(void)
 	unlink("/etc/dropbear/dropbear_dss_host_key");
 }
 
+/* sshd_bfp on a non-routing unit (AP / AiMesh node / repeater), where
+ * start_firewall() does nothing and the filter table is otherwise empty:
+ * a small chain of its own, hooked into INPUT for TCP SYNs only (no conntrack
+ * needed). The chain checks the port itself, so the INPUT jump never changes
+ * and can be removed reliably after a port change. Routers get the same
+ * limits from filter_setting(). */
+#define NODE_BFP_JUMP "INPUT", "-p", "tcp", "--syn", "-j", "SSHBFP"
+
+static void node_bfp_clear(void)
+{
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		char *chk[] = { "iptables", "-C", NODE_BFP_JUMP, NULL };
+		char *del[] = { "iptables", "-D", NODE_BFP_JUMP, NULL };
+
+		if (_eval(chk, ">/dev/null", 0, NULL) != 0)
+			break;
+		_eval(del, ">/dev/null", 0, NULL);
+	}
+	{
+		char *flush[] = { "iptables", "-F", "SSHBFP", NULL };
+		char *drop[] = { "iptables", "-X", "SSHBFP", NULL };
+
+		/* quiet: the chain is usually absent */
+		_eval(flush, ">/dev/null", 0, NULL);
+		_eval(drop, ">/dev/null", 0, NULL);
+	}
+}
+
+static void node_bfp_set(void)
+{
+	char port[8];
+	char *jump[] = { "iptables", "-I", NODE_BFP_JUMP, NULL };
+
+	if (is_routing_enabled())
+		return;
+	node_bfp_clear();
+	if (!nvram_get_int("sshd_enable") || !nvram_match("sshd_bfp", "1"))
+		return;
+
+	snprintf(port, sizeof(port), "%d", nvram_get_int("sshd_port") ? : 22);
+	if (eval("iptables", "-N", "SSHBFP") != 0)
+		return;
+	eval("iptables", "-A", "SSHBFP", "-p", "tcp", "!", "--dport", port, "-j", "RETURN");
+	eval("iptables", "-A", "SSHBFP", "-m", "recent", "--set", "--name", "SSH", "--rsource");
+	eval("iptables", "-A", "SSHBFP", "-m", "recent", "--update", "--seconds", "60",
+		"--hitcount", "4", "--name", "SSH", "--rsource", "-j", "DROP");
+	_eval(jump, NULL, 0, NULL);
+}
+
 int start_sshd(void)
 {
 	char buf[3500], *port;
@@ -113,6 +164,7 @@ int start_sshd(void)
 	f_write_string("/root/.ssh/authorized_keys", buf, 0, 0600);
 
 	check_host_keys();
+	node_bfp_set();
 
 	port = buf;
 	/* sshd_enable: 1 = LAN & WAN, 2 = LAN only -> bind to the LAN address */
@@ -147,4 +199,6 @@ void stop_sshd(void)
 
 	if (pids("dropbear"))
 		killall_tk("dropbear");
+	if (!is_routing_enabled())
+		node_bfp_clear();
 }

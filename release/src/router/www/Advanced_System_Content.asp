@@ -244,6 +244,7 @@ function initial(){
 		document.getElementById('sshd_port_tr').style.display = "none";
                 document.getElementById('sshd_password_tr').style.display = "none";
                 document.getElementById('auth_keys_tr').style.display = "none";
+		document.getElementById('sshd_bfp_tr').style.display = "none";
 	}
 
 	/* MODELDEP */
@@ -1278,9 +1279,11 @@ function check_sshd_enable(obj_value){
 		//sshd_forward(document.form.sshd_forwarding);
 		document.getElementById('sshd_password_tr').style.display = "";
 		document.getElementById('auth_keys_tr').style.display = "";
+		document.getElementById('sshd_bfp_tr').style.display = "";
 	}
 	else{
 		document.getElementById('sshd_port_tr').style.display = "none";
+		document.getElementById('sshd_bfp_tr').style.display = "none";
 		document.getElementById('SSH_Port_Suggestion1').style.display = "none";
 		//document.getElementById('remote_access_tr').style.display = "none";		//hide remote access and remote forwarding temporally
 		//document.getElementById('remote_access_port_tr').style.display = "none";
@@ -1944,6 +1947,14 @@ function reset_portconflict_hint(){
 						<input type="text" class="input_6_table" maxlength="5" name="" onKeyPress="return validator.isNumber(this,event);" value='<% nvram_get("sshd_port"); %>' autocorrect="off" autocapitalize="off">
 					</td>
 				</tr-->
+				<tr id="sshd_bfp_tr">
+					<th width="40%">Enable SSH Brute Force Protection</th>
+					<td>
+						<input type="radio" name="sshd_bfp" class="input" value="1" <% nvram_match("sshd_bfp", "1", "checked"); %>><#checkbox_Yes#>
+						<input type="radio" name="sshd_bfp" class="input" value="0" <% nvram_match("sshd_bfp", "0", "checked"); %>><#checkbox_No#>
+						<div style="color: #FFCC00;">* A source opening more than 3 new SSH connections within 60 seconds is blocked (LAN and WAN) until it stops retrying for 60 seconds.</div>
+					</td>
+				</tr>
 				<tr id="sshd_password_tr">
 					<th><#Allow_PWLogin#></th>
 					<td>
