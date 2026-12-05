@@ -1854,6 +1854,10 @@ config RTCONFIG_SMARTDNS
 	bool "smart dns"
 	default n
 
+config RTCONFIG_DNSPRIVACY
+	bool "DNS Privacy: DNS-over-TLS via stubby (Merlin)"
+	default n
+
 config RTCONFIG_WIREGUARD
 	bool "WireGuard (wireguard-linux-compat module + wg)"
 	default n

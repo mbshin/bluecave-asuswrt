@@ -2000,6 +2000,7 @@ int update_resolvconf(void)
 #ifdef RTCONFIG_YANDEXDNS
 	int yadns_mode = nvram_get_int("yadns_enable_x") ? nvram_get_int("yadns_mode") : YADNS_DISABLED;
 #endif
+	int dnspriv = dnspriv_active();
 
 #if defined(RTCONFIG_VPNC) || (RTCONFIG_VPN_FUSION)
 	if (is_vpnc_dns_active())
@@ -2113,6 +2114,11 @@ int update_resolvconf(void)
 	}
 #endif
 
+	/* DNS Privacy: everything not matched by a server=/domain/ line goes to
+	 * stubby; dnsmasq runs with no-resolv, so the WAN servers above are unused */
+	if (dnspriv)
+		fprintf(fp_servers, "server=%s\n", "127.0.1.1");
+
 #ifdef RTCONFIG_IPV6
 	if (ipv6_enabled() && is_routing_enabled()) {
 		struct in6_addr addr;
@@ -2152,6 +2158,8 @@ int update_resolvconf(void)
 				continue;
 			}
 #endif
+			if (dnspriv)
+				continue;
 			fprintf(fp_servers, "server=%s\n", tmp);
 		}
 
@@ -2636,6 +2644,11 @@ wan_up(const char *pwan_ifname)
 
 	/* Add dns servers to resolv.conf */
 	update_resolvconf();
+#ifdef RTCONFIG_DNSPRIVACY
+	/* reconnect the DoT upstreams over the new connection */
+	if (dnspriv_active())
+		start_stubby();
+#endif
 
 	/* default route via default gateway */
 	add_multi_routes(0);

@@ -5438,6 +5438,16 @@ void dnsmasq_check()
 	}
 }
 
+#ifdef RTCONFIG_DNSPRIVACY
+static void stubby_check(void)
+{
+	if (dnspriv_active() && pids("dnsmasq") && !pids("stubby")) {
+		start_stubby();
+		logmessage("watchdog", "restart stubby");
+	}
+}
+#endif
+
 #if defined(RTCONFIG_SMARTDNS)
 extern void start_smartdns();
 void smartdns_check()
@@ -7582,6 +7592,9 @@ wdp:
 	smartdns_check();
 #endif
 	dnsmasq_check();
+#ifdef RTCONFIG_DNSPRIVACY
+	stubby_check();
+#endif
 #if defined(K3)
 	k3screen_check();
 #endif

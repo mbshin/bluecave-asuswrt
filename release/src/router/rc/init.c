@@ -9219,6 +9219,9 @@ NO_USB_CAP:
 #if defined(RTCONFIG_SMARTDNS)
 	add_rc_support("smartdns");
 #endif
+#ifdef RTCONFIG_DNSPRIVACY
+	add_rc_support("dnspriv");
+#endif
 #ifdef RTCONFIG_WIREGUARD
 	add_rc_support("wireguard");
 #endif

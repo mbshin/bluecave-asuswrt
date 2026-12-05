@@ -1478,6 +1478,11 @@ void start_dnsmasq(void)
 		"no-resolv\n" :			// no resolv, use only additional list
 		"resolv-file=%s\n", dmresolv);	// the real stuff is here
 #else
+#ifdef RTCONFIG_DNSPRIVACY
+	if (dnspriv_active()) {
+		fprintf(fp, "no-resolv\n");	// upstream is stubby only (servers-file)
+	} else
+#endif
 #ifdef RTCONFIG_YANDEXDNS
 	if (nvram_get_int("yadns_enable_x") && nvram_get_int("yadns_mode") != YADNS_DISABLED) {
 		fprintf(fp, "no-resolv\n");	// no resolv
@@ -1493,7 +1498,7 @@ void start_dnsmasq(void)
 		    "cache-size=%u\n"		// dns cache size
 		    "min-port=%u\n",		// min port used for random src port
 #if defined(RTCONFIG_SMARTDNS)
-		nvram_match("smartdns_enable", "1") ? sdservers : dmservers, 1500, nvram_get_int("dns_minport") ? : 4096);
+		(nvram_match("smartdns_enable", "1") && !dnspriv_active()) ? sdservers : dmservers, 1500, nvram_get_int("dns_minport") ? : 4096);
 #else
 		dmservers, 1500, nvram_get_int("dns_minport") ? : 4096);
 #endif
@@ -1831,6 +1836,11 @@ void start_dnsmasq(void)
 #elif (defined(RTCONFIG_TR069) && !defined(RTCONFIG_TR181))
 	fprintf(fp, "dhcp-script=/sbin/dhcpc_lease\n");
 #endif
+#ifdef RTCONFIG_DNSPRIVACY
+	/* Ask clients like Firefox not to auto-enable their own DoH */
+	if (dnspriv_active())
+		fprintf(fp, "address=/use-application-dns.net/\n");
+#endif
 	append_custom_config("dnsmasq.conf", fp);
 	/* close fp move to the last */
 	fclose(fp);
@@ -1846,6 +1856,9 @@ void start_dnsmasq(void)
 	f_write(sdservers, NULL, 0, FW_APPEND, 0666);
 #endif
 
+#ifdef RTCONFIG_DNSPRIVACY
+	start_stubby();
+#endif
 	eval("dnsmasq", "--log-async");
 
 	/* Local NTP server: (re)start if br0 was re-created, stop if unwanted */
@@ -1864,6 +1877,9 @@ void stop_dnsmasq(void)
 	}
 
 	killall_tk("dnsmasq");
+#ifdef RTCONFIG_DNSPRIVACY
+	stop_stubby();
+#endif
 
 	TRACE_PT("end\n");
 }
@@ -1873,6 +1889,193 @@ void reload_dnsmasq(void)
 	/* notify dnsmasq */
 	kill_pidfile_s("/var/run/dnsmasq.pid", SIGHUP);
 }
+
+#ifdef RTCONFIG_DNSPRIVACY
+/* DNS Privacy (DNS-over-TLS) through stubby, after Asuswrt-Merlin 384.
+ *
+ * dnspriv_enable	0: off, 1: DNS-over-TLS
+ * dnspriv_profile	1: strict (authenticated TLS only), 0: opportunistic
+ * dnspriv_rulelist	<address>port>tls_hostname>[digest:]spki_pin<...
+ *
+ * stubby listens on 127.0.1.1:53 (any 127/8 address is local, so no alias
+ * is needed and dnsmasq, bound to lo's 127.0.0.1, doesn't collide with it);
+ * dnsmasq gets server=127.0.1.1 + no-resolv. The router's own resolver
+ * (/etc/resolv.conf) keeps the WAN DNS servers so NTP can resolve before the
+ * clock is set.
+ */
+static const char stubby_config[] = "/etc/stubby/stubby.yml";
+
+/* Write the valid upstreams of dnspriv_rulelist to fp (if not NULL);
+ * returns how many there are. */
+static int dnspriv_servers(FILE *fp)
+{
+	char *nv, *nvp, *b;
+	char *server, *tlsport, *hostname, *spkipin, *digest;
+	int port, count = 0;
+	union {
+		struct in_addr addr4;
+#ifdef RTCONFIG_IPV6
+		struct in6_addr addr6;
+#endif
+	} addr;
+
+	nv = nvp = strdup(nvram_safe_get("dnspriv_rulelist"));
+	while (nvp && (b = strsep(&nvp, "<")) != NULL) {
+		server = tlsport = hostname = spkipin = NULL;
+
+		/* <server>port>hostname>[digest:]spkipin */
+		if ((vstrsep(b, ">", &server, &tlsport, &hostname, &spkipin)) < 4)
+			continue;
+
+		/* server can be an IPv4 or IPv6 address */
+		if (*server == '\0')
+			continue;
+		else if (inet_pton(AF_INET, server, &addr) <= 0
+#ifdef RTCONFIG_IPV6
+			&& (inet_pton(AF_INET6, server, &addr) <= 0 || !ipv6_enabled())
+#endif
+		)	continue;
+
+		port = *tlsport ? atoi(tlsport) : 0;
+		if (port < 0 || port > 65535)
+			continue;
+
+		/* these end up in YAML: no quotes, no line breaks */
+		if (strpbrk(hostname, "\"'\\\r\n#") || strpbrk(spkipin, "\"'\\\r\n# "))
+			continue;
+
+		count++;
+		if (!fp)
+			continue;
+
+		fprintf(fp, "  - address_data: %s\n", server);
+		if (port)
+			fprintf(fp, "    tls_port: %d\n", port);
+		if (*hostname)
+			fprintf(fp, "    tls_auth_name: \"%s\"\n", hostname);
+		if (*spkipin) {
+			digest = strchr(spkipin, ':') ? strsep(&spkipin, ":") : "sha256";
+			fprintf(fp, "    tls_pubkey_pinset:\n"
+				    "      - digest: \"%s\"\n"
+				    "        value: %s\n", digest, spkipin);
+		}
+	}
+	free(nv);
+
+	return count;
+}
+
+/* Router mode, enabled, and at least one usable server */
+int dnspriv_active(void)
+{
+	return nvram_get_int("dnspriv_enable") == 1 &&
+	       sw_mode() == SW_MODE_ROUTER &&
+	       dnspriv_servers(NULL) > 0;
+}
+
+void start_stubby(void)
+{
+	char *stubby_argv[] = { "/usr/sbin/stubby",
+		"-g",
+		"-C", (char *)stubby_config,
+		NULL,				/* -l */
+		NULL
+	};
+	char *stubby_log = NULL;
+	const char *ca;
+	FILE *fp;
+	int strict, have_time, max_queries;
+
+	TRACE_PT("begin\n");
+
+	if (getpid() != 1) {
+		notify_rc("start_stubby");
+		return;
+	}
+
+	stop_stubby();
+
+	if (!dnspriv_active())
+		return;
+
+	mkdir_if_none("/etc/stubby");
+	if ((fp = fopen(stubby_config, "w")) == NULL)
+		return;
+
+	strict = nvram_get_int("dnspriv_profile");
+	/* Certificates can't be checked before the clock is set: until NTP
+	 * syncs (ntp.c sends restart_stubby), use TLS without authentication,
+	 * and in strict mode still never fall back to clear text. */
+	have_time = nvram_get_int("ntp_ready");
+	ca = f_exists("/etc/ssl/certs/ca-certificates.crt") ?
+		"/etc/ssl/certs/ca-certificates.crt" : "/rom/etc/ssl/certs/ca-certificates.crt";
+
+	fprintf(fp,
+		"resolution_type: GETDNS_RESOLUTION_STUB\n"
+		"dns_transport_list:\n"
+		"  - GETDNS_TRANSPORT_TLS\n"
+		"%s"
+		"tls_authentication: %s\n"
+		"tls_query_padding_blocksize: 128\n"
+		"tls_ca_file: \"%s\"\n"
+		"appdata_dir: \"/var/lib/misc\"\n"
+		"edns_client_subnet_private: 1\n"
+		"round_robin_upstreams: 1\n"
+		"idle_timeout: 9000\n"
+		"tls_connection_retries: 2\n"
+		"tls_backoff_time: 900\n"
+		"timeout: 3000\n",
+		strict ? "" :
+			"  - GETDNS_TRANSPORT_UDP\n"
+			"  - GETDNS_TRANSPORT_TCP\n",
+		strict && have_time ?
+			"GETDNS_AUTHENTICATION_REQUIRED" : "GETDNS_AUTHENTICATION_NONE",
+		ca);
+
+	max_queries = nvram_get_int("max_dns_queries");
+	if (max_queries)
+		fprintf(fp, "limit_outstanding_queries: %d\n", max(150, min(max_queries, 10000)));
+
+	fprintf(fp,
+		"listen_addresses:\n"
+		"  - 127.0.1.1@53\n"
+		"upstream_recursive_servers:\n");
+	dnspriv_servers(fp);
+
+	append_custom_config("stubby.yml", fp);
+	fclose(fp);
+	run_postconf("stubby", (char *)stubby_config);
+	chmod(stubby_config, 0644);
+
+	mkdir_if_none("/var/lib/misc");
+	if (nvram_get_int("stubby_debug")) {
+		stubby_argv[4] = "-l";
+		stubby_log = ">/tmp/stubby.log";
+	}
+
+	_eval(stubby_argv, stubby_log, 0, NULL);
+	logmessage("stubby", "DNS-over-TLS started (%s%s)", strict ? "strict" : "opportunistic",
+		have_time ? "" : ", unauthenticated until NTP sync");
+
+	TRACE_PT("end\n");
+}
+
+void stop_stubby(void)
+{
+	TRACE_PT("begin\n");
+
+	if (getpid() != 1) {
+		notify_rc("stop_stubby");
+		return;
+	}
+
+	if (pids("stubby"))
+		killall_tk("stubby");
+	unlink("/var/run/stubby.pid");
+
+	TRACE_PT("end\n");
+}
+#endif
 
 #if defined(RTCONFIG_TR069) ||  defined(RTCONFIG_AMAS)
 int dnsmasq_script_main(int argc, char **argv)
@@ -12807,6 +13010,13 @@ check_ddr_done:
 	{
 		if(action & RC_SERVICE_STOP) stop_smartdns();
 		if(action & RC_SERVICE_START) start_smartdns();
+	}
+#endif
+#ifdef RTCONFIG_DNSPRIVACY
+	else if (strcmp(script, "stubby") == 0)
+	{
+		if(action & RC_SERVICE_STOP) stop_stubby();
+		if(action & RC_SERVICE_START) start_stubby();
 	}
 #endif
 #ifdef RTCONFIG_WIREGUARD
