@@ -289,7 +289,7 @@ int main(int argc, char *argv[])
 #else
 #if defined(RTCONFIG_SAMBA36X)
 		fprintf(fp, "auth methods = guest\n");
-		fprintf(fp, "guest account = admin\n");
+		fprintf(fp, "guest account = %s\n", nvram_get("http_username") ? : "admin");
 		fprintf(fp, "map to guest = Bad Password\n");
 		fprintf(fp, "guest ok = yes\n");
 #else
@@ -336,7 +336,11 @@ int main(int argc, char *argv[])
 #endif
 	}
 	fprintf(fp, "obey pam restrictions = no\n");
+#if defined(RTCONFIG_SAMBA36X)
+	fprintf(fp, "use spnego = yes\n");
+#else
 	fprintf(fp, "use spnego = no\n");		// ASUS add
+#endif
 	fprintf(fp, "client use spnego = no\n");	// ASUS add
 //	fprintf(fp, "client use spnego = yes\n");	// ASUS add
 	fprintf(fp, "disable spoolss = yes\n");		// ASUS add
@@ -384,11 +388,40 @@ int main(int argc, char *argv[])
 	fprintf(fp, "map hidden = no\n");
 	fprintf(fp, "map read only = no\n");
 	fprintf(fp, "map system = no\n");
+#if defined(RTCONFIG_SAMBA36X)
+	fprintf(fp, "store dos attributes = no\n");
+#else
 	fprintf(fp, "store dos attributes = yes\n");
+#endif
 	fprintf(fp, "dos filemode = yes\n");
 	fprintf(fp, "oplocks = yes\n");
 	fprintf(fp, "level2 oplocks = yes\n");
 	fprintf(fp, "kernel oplocks = no\n");
+
+#if defined(RTCONFIG_SAMBA36X)
+	/* users: /etc/samba/smbpasswd, written by start_samba() with
+	 * "smbpasswd USER PASS" for nobody and every account */
+	fprintf(fp, "passdb backend = smbpasswd\n");
+	fprintf(fp, "smb passwd file = /etc/samba/smbpasswd\n");
+	/* smbd_protocol: 0 = SMB1 only, 1 = SMB2 only, 2 = SMB1 + SMB2 (default) */
+	switch (*nvram_safe_get("smbd_protocol") ? nvram_get_int("smbd_protocol") : 2) {
+	case 0:
+		fprintf(fp, "max protocol = NT1\n");
+		break;
+	case 1:
+		fprintf(fp, "min protocol = SMB2\n");
+		fprintf(fp, "max protocol = SMB2\n");
+		break;
+	default:
+		fprintf(fp, "max protocol = SMB2\n");
+		break;
+	}
+	/* only NTLMv2 (and NTLMSSP) logins unless smbd_ntlmv1=1; never LANMAN */
+	fprintf(fp, "ntlm auth = %s\n", nvram_get_int("smbd_ntlmv1") ? "yes" : "no");
+	fprintf(fp, "lanman auth = no\n");
+	fprintf(fp, "enable core files = no\n");
+	fprintf(fp, "printable = no\n");
+#endif
 
 	fprintf(fp, "[ipc$]\n");
 #if defined(RTCONFIG_PPTPD) || defined(RTCONFIG_ACCEL_PPTPD) || defined(RTCONFIG_OPENVPN)

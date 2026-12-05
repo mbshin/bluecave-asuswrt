@@ -3038,7 +3038,6 @@ void
 start_samba(void)
 {
 	int acc_num;
-	char cmd[256];
 #if defined(SMP)
 	char *cpu_list = nvram_get("usb_user_core");
 #if defined(RTCONFIG_BCMARM) || defined(RTCONFIG_SOC_IPQ8064)
@@ -3093,8 +3092,13 @@ start_samba(void)
 	/* write samba configure file*/
 	system("/sbin/write_smb_conf");
 
-	/* write smbpasswd  */
-	system("smbpasswd nobody \"\"");
+	/* write smbpasswd (argv, no shell: names and passwords are passed as is) */
+#if defined(RTCONFIG_SAMBA36X)
+#define SMBPASSWD "/usr/sbin/smbpasswd"
+#else
+#define SMBPASSWD "smbpasswd"
+#endif
+	eval(SMBPASSWD, "nobody", "");
 
 #ifdef RTCONFIG_PERMISSION_MANAGEMENT
 	PMS_ACCOUNT_INFO_T *account_list, *follow_account;
@@ -3111,27 +3115,21 @@ start_samba(void)
 		if(!(follow_account->active))
 			continue;
 
-		char char_user[64], char_passwd[64], suit_user[64], suit_passwd[64];
+		char char_user[64], char_passwd[64];
 
 		memset(char_user, 0, 64);
 		ascii_to_char_safe(char_user, follow_account->name, 64);
-		memset(suit_user, 0, 64);
-		suit_double_quote(suit_user, char_user, 64);
 
 		memset(char_passwd, 0, 64);
 		ascii_to_char_safe(char_passwd, follow_account->passwd, 64);
-		memset(suit_passwd, 0, 64);
-		suit_double_quote(suit_passwd, char_passwd, 64);
 
-		sprintf(cmd, "smbpasswd \"%s\" \"%s\"", suit_user, suit_passwd);
-
-		system(cmd);
+		eval(SMBPASSWD, char_user, char_passwd);
 	}
 
 	PMS_FreeAccInfo(&account_list, &group_list);
 #else
 	char *nv, *nvp, *b;
-	char char_user[64], char_passwd[64], suit_user[64], suit_passwd[64];
+	char char_user[64], char_passwd[64];
 	char *tmp_ascii_user, *tmp_ascii_passwd;
 	int i;
 
@@ -3148,8 +3146,6 @@ start_samba(void)
 
 			memset(char_user, 0, 64);
 			ascii_to_char_safe(char_user, tmp_ascii_user, 64);
-			memset(suit_user, 0, 64);
-			suit_double_quote(suit_user, char_user, 64);
 #ifdef RTCONFIG_NVRAM_ENCRYPT
 			char dec_passwd[64];
 			memset(dec_passwd, 0, sizeof(dec_passwd));
@@ -3159,10 +3155,7 @@ start_samba(void)
 			memset(char_passwd, 0, 64);
 			ascii_to_char_safe(char_passwd, tmp_ascii_passwd, 64);
 
-			memset(suit_passwd, 0, 64);
-			suit_double_quote(suit_passwd, char_passwd, 64);
-			sprintf(cmd, "smbpasswd \"%s\" \"%s\"", suit_user, suit_passwd);
-			system(cmd);
+			eval(SMBPASSWD, char_user, char_passwd);
 
 			if(++i >= acc_num)
 				break;
@@ -3172,6 +3165,10 @@ start_samba(void)
 		free(nv);
 #endif
 
+#if defined(RTCONFIG_SAMBA36X)
+	xstart("/usr/sbin/nmbd", "-D", "-s", "/etc/smb.conf");
+	snprintf(smbd_cmd, 32, "%s/smbd", "/usr/sbin");
+#else
 	xstart("nmbd", "-D", "-s", "/etc/smb.conf");
 
 #if defined(RTCONFIG_TFAT) || defined(RTCONFIG_TUXERA_NTFS) || defined(RTCONFIG_TUXERA_HFS)
@@ -3182,6 +3179,7 @@ start_samba(void)
 #else
 	snprintf(smbd_cmd, 32, "%s/smbd", "/usr/sbin");
 #endif
+#endif /* RTCONFIG_SAMBA36X */
 
 #if defined(SMP)
 #if defined(RTCONFIG_BCMARM) || defined(RTCONFIG_SOC_IPQ8064)
