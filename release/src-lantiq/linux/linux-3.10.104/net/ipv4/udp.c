@@ -515,8 +515,17 @@ struct sock *__udp4_lib_lookup(struct net *net, __be32 saddr,
 						  htonl(INADDR_ANY), hnum, dif,
 						  hslot2, slot2);
 		}
-		rcu_read_unlock();
-		return result;
+		if (result) {
+			rcu_read_unlock();
+			return result;
+		}
+		/* Primary hash (destination port) lookup as fallback for this race:
+		 *   1. connect() sets the socket's receive address
+		 *   2. lookup (this function): new address, secondary hash not updated yet
+		 *   3. rehash operation updating the secondary hash
+		 * The primary hash doesn't need an update after 1., so 1. and 3.
+		 * don't need to be atomic against the lookup.
+		 */
 	}
 begin:
 	result = NULL;

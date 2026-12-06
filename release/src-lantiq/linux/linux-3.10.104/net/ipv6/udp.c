@@ -286,8 +286,11 @@ struct sock *__udp6_lib_lookup(struct net *net,
 						  &in6addr_any, hnum, dif,
 						  hslot2, slot2);
 		}
-		rcu_read_unlock();
-		return result;
+		if (result) {
+			rcu_read_unlock();
+			return result;
+		}
+		/* Cover address change/lookup/rehash race: see __udp4_lib_lookup() */
 	}
 begin:
 	result = NULL;
