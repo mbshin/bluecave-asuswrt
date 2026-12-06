@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 HTTPS
 GSS-API
+libtest
 </keywords>
 </info>
 
@@ -33,9 +35,6 @@ https
 <name>
 Negotiate over HTTPS with channel binding
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 <command>
 https://%HOSTIP:%HTTPSPORT/
 </command>

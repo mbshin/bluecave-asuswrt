@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
@@ -5,6 +6,7 @@ FTP
 PORT
 STOR
 multi
+libtest
 </keywords>
 </info>
 
@@ -19,9 +21,6 @@ multi
 <server>
 ftp
 </server>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 FTP PORT upload using multi interface
 </name>

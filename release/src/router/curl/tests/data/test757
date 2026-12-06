@@ -1,7 +1,9 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 MIME
+libtest
 </keywords>
 </info>
 # Server-side
@@ -24,9 +26,6 @@ Mime
 <server>
 http
 </server>
-<tool>
-lib%TESTNUMBER
-</tool>
 
 <name>
 MIME parts reused as a child part, using data_cb

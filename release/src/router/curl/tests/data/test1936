@@ -1,8 +1,11 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 HTTP
 CURLOPT_AWS_SIGV4
+aws-sigv4
+libtest
 </keywords>
 </info>
 
@@ -43,9 +46,6 @@ aws
 <name>
 HTTP AWS_SIGV4 with two providers, region and service
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 
 <command>
 http://127.0.0.1:9000/%TESTNUMBER/testapi/test 127.0.0.1:9000:%HOSTIP:%HTTPPORT

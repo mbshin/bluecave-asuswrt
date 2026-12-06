@@ -1,7 +1,9 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 FTP
+libtest
 </keywords>
 </info>
 
@@ -14,9 +16,6 @@ ftp
 <server>
 ftp
 </server>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 cleanup easy without multi_remove_handle
 </name>

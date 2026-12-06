@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 multi
 wakeup
+libtest
 </keywords>
 </info>
 
@@ -15,9 +17,6 @@ wakeup
 <features>
 wakeup
 </features>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 wakeup before poll with no easy handles
 </name>

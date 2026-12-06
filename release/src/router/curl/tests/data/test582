@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 SFTP
 multi
+libtest
 </keywords>
 </info>
 
@@ -17,9 +19,6 @@ multi
 <server>
 sftp
 </server>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 SFTP upload using multi interface
 </name>

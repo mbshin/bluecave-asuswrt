@@ -1,7 +1,9 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 cookies
+libtest
 </keywords>
 </info>
 
@@ -14,9 +16,6 @@ set COOKIEFILE and COOKIEJAR but make no transfer
 <features>
 cookies
 </features>
-<tool>
-lib%TESTNUMBER
-</tool>
 
 <command>
 %LOGDIR/cookie%TESTNUMBER

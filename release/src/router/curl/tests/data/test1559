@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 CURLOPT_URL
 verbose logs
+libtest
 </keywords>
 </info>
 
@@ -16,16 +18,12 @@ verbose logs
 http
 verbose-strings
 </features>
-<tool>
-lib%TESTNUMBER
-</tool>
 
 <name>
 Set excessive URL lengths
 </name>
 </client>
 
-#
 # Verify that the test runs to completion without crashing
 <verify>
 <errorcode>

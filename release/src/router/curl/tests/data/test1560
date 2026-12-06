@@ -1,12 +1,13 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
-unittest
 urlapi
+url
+libtest
 </keywords>
 </info>
 
-#
 # Client-side
 <client>
 <setenv>
@@ -19,16 +20,12 @@ http
 pop3
 smtp
 imap
-ldap
 dict
 ftp
 </features>
 <name>
 URL API
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 </client>
 
 <verify>
@@ -36,7 +33,7 @@ lib%TESTNUMBER
 success
 </stdout>
 <limits>
-Allocations: 3000
+Allocations: 3650
 </limits>
 </verify>
 </testcase>

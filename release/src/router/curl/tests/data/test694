@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
@@ -7,6 +8,7 @@ POST callback
 HTTP proxy
 HTTP proxy NTLM auth
 NTLM
+libtest
 </keywords>
 </info>
 # Server-side
@@ -85,9 +87,6 @@ Contents of that second request. Differn.
 http
 </server>
 # tool to use
-<tool>
-lib%TESTNUMBER
-</tool>
 <features>
 NTLM
 !SSPI
@@ -110,7 +109,7 @@ Accept: */*
 
 GET /path/mine HTTP/1.1
 Host: %HOSTIP:%HTTPPORT
-Authorization: NTLM TlRMTVNTUAABAAAABoIIAAAAAAAAAAAAAAAAAAAAAAA=
+Authorization: NTLM %b64[NTLMSSP%00%01%00%00%00%06%82%08%00%00%00%00%00%00%00%00%00%00%00%00%00%00%00%00%00]b64%
 Accept: */*
 
 GET /path/mine HTTP/1.1

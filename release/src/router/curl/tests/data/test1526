@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
@@ -7,6 +8,7 @@ HTTP CONNECT
 HTTP proxy
 proxytunnel
 CURLOPT_PROXYHEADER
+libtest
 </keywords>
 </info>
 
@@ -44,14 +46,11 @@ ETag: "21025-dc7-39462498"
 http
 http-proxy
 </server>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 CURLOPT_PROXYHEADER: separate host/proxy headers
 </name>
 <command>
- http://the.old.moo.%TESTNUMBER:%HTTPPORT/%TESTNUMBER %HOSTIP:%PROXYPORT
+http://the.old.moo.%TESTNUMBER:%HTTPPORT/%TESTNUMBER %HOSTIP:%PROXYPORT
 </command>
 <features>
 proxy

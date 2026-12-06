@@ -5713,14 +5713,14 @@ curl/Makefile: curl/configure
 	@cd curl && $(CONFIGURE) CC=$(CC) \
 		--prefix=/usr --bindir=/usr/sbin --libdir=/usr/lib \
 		--enable-silent-rules \
-		--disable-debug --disable-curldebug \
+		--disable-debug \
 		--enable-http --enable-ftp --enable-file \
 		--disable-ldap --disable-ldaps --disable-rtsp \
 		--enable-proxy --disable-dict --disable-telnet \
 		--disable-tftp --disable-pop3 --disable-imap \
-		--disable-smb --disable-smtp --disable-gopher \
+		--disable-smtp --disable-gopher --enable-ntlm \
 		--disable-manual --disable-libcurl-option $(if $(RTCONFIG_IPV6),--enable-ipv6,--disable-ipv6) \
-		--disable-threaded-resolver --disable-ntlm-wb \
+		--disable-threaded-resolver \
 		--disable-doh --disable-netrc --disable-dnsshuffle \
 		--disable-progress-meter --without-zlib --without-libpsl \
 		--without-brotli --without-zstd --without-libidn2 --without-nghttp2 \

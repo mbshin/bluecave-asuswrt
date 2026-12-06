@@ -1,9 +1,11 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 HTTP
 CURLOPT_SOCKOPTFUNCTION
 CURL_SOCKOPT_ALREADY_CONNECTED
+libtest
 </keywords>
 </info>
 
@@ -31,9 +33,6 @@ http
 <name>
 application hands over already connected socket
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 
 <command>
 http://%HOSTIP:%HTTPPORT/file %HOSTIP %HTTPPORT

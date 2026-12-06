@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
@@ -24,7 +25,6 @@ Funny-head: yesyes
 
 </reply>
 
-#
 # Client-side
 <client>
 <server>
@@ -42,11 +42,10 @@ CURL_ISATTY=yes
 Okay binary output to terminal
 </name>
 <command>
-http://%HOSTIP:%HTTPPORT/%TESTNUMBER --output -
+http://%HOSTIP:%HTTPPORT/%TESTNUMBER --output - --no-styled-output
 </command>
 </client>
 
-#
 # Verify data after the test has been "shot"
 <verify>
 <protocol crlf="headers">

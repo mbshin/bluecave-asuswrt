@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 # based on test 64
 
@@ -6,6 +7,7 @@
 HTTP
 HTTP GET
 HTTP Digest auth
+libtest
 </keywords>
 </info>
 
@@ -61,9 +63,6 @@ digest
 <name>
 HTTP with Digest authorization on custom CURLOPT_PORT
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 <command>
 http://%HOSTIP/%TESTNUMBER %HTTPPORT
 </command>

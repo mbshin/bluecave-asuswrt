@@ -24,23 +24,22 @@
 #include "tool_setup.h"
 
 #include "tool_util.h"
-#include "memdebug.h" /* keep this as LAST include */
 
 #ifdef _WIN32
 
 struct timeval tvrealnow(void)
 {
   /* UNIX EPOCH (1970-01-01) in FILETIME (1601-01-01) as 64-bit value */
-  static const curl_uint64_t EPOCH = (curl_uint64_t)116444736000000000ULL;
+  static const uint64_t EPOCH = UINT64_C(116444736000000000);
   SYSTEMTIME systime;
   FILETIME ftime; /* 100ns since 1601-01-01, as double 32-bit value */
-  curl_uint64_t time; /* 100ns since 1601-01-01, as 64-bit value */
+  uint64_t time; /* 100ns since 1601-01-01, as 64-bit value */
   struct timeval now;
 
   GetSystemTime(&systime);
   SystemTimeToFileTime(&systime, &ftime);
-  time = ((curl_uint64_t)ftime.dwLowDateTime);
-  time += ((curl_uint64_t)ftime.dwHighDateTime) << 32;
+  time = ((uint64_t)ftime.dwLowDateTime);
+  time += ((uint64_t)ftime.dwHighDateTime) << 32;
 
   now.tv_sec  = (long)((time - EPOCH) / 10000000L); /* unit is 100ns */
   now.tv_usec = (long)(systime.wMilliseconds * 1000);
@@ -76,26 +75,18 @@ int struplocompare(const char *p1, const char *p2)
 /* Indirect version to use as qsort callback. */
 int struplocompare4sort(const void *p1, const void *p2)
 {
-  return struplocompare(* (char * const *) p1, * (char * const *) p2);
+  return struplocompare(*(char * const *)p1, *(char * const *)p2);
 }
 
-#ifdef USE_TOOL_FTRUNCATE
-
-#ifdef UNDER_CE
-/* 64-bit lseek-like function unavailable */
-#  undef _lseeki64
-#  define _lseeki64(hnd,ofs,whence) lseek(hnd,ofs,whence)
-#endif
-
+#if defined(_WIN32) && !defined(__MINGW32__)
 /*
  * Truncate a file handle at a 64-bit position 'where'.
  */
-
-int tool_ftruncate64(int fd, curl_off_t where)
+int toolx_ftruncate_win32(int fd, curl_off_t where)
 {
   intptr_t handle = _get_osfhandle(fd);
 
-  if(_lseeki64(fd, where, SEEK_SET) < 0)
+  if(curl_lseek(fd, where, SEEK_SET) == LSEEK_ERROR)
     return -1;
 
   if(!SetEndOfFile((HANDLE)handle))
@@ -103,33 +94,62 @@ int tool_ftruncate64(int fd, curl_off_t where)
 
   return 0;
 }
+#elif defined(__DJGPP__)
+/*
+ * Only supports 'off_t' (signed 32-bit) as file size.
+ */
+int toolx_ftruncate_djgpp(int fd, curl_off_t where)
+{
+  if(where > INT_MAX)
+    return -1;
 
-#endif /* USE_TOOL_FTRUNCATE */
+  return ftruncate(fd, (off_t)where);
+}
+#endif
 
-#if defined(_WIN32) && !defined(UNDER_CE)
+#ifdef _WIN32
 FILE *tool_execpath(const char *filename, char **pathp)
 {
   static char filebuffer[512];
+#ifdef UNICODE
+  TCHAR filebuffer_t[sizeof(filebuffer)];
+#else
+  TCHAR *filebuffer_t = filebuffer;
+#endif
   unsigned long len;
   /* Get the filename of our executable. GetModuleFileName is already declared
-   * via inclusions done in setup header file. We assume that we are using
-   * the ASCII version here.
-   */
-  len = GetModuleFileNameA(0, filebuffer, sizeof(filebuffer));
+     via inclusions done in setup header file. */
+  len = GetModuleFileName(0, filebuffer_t, sizeof(filebuffer));
   if(len > 0 && len < sizeof(filebuffer)) {
-    /* We got a valid filename - get the directory part */
-    char *lastdirchar = strrchr(filebuffer, DIR_CHAR[0]);
-    if(lastdirchar) {
-      size_t remaining;
-      *lastdirchar = 0;
-      /* If we have enough space, build the RC filename */
-      remaining = sizeof(filebuffer) - strlen(filebuffer);
-      if(strlen(filename) < remaining - 1) {
-        curl_msnprintf(lastdirchar, remaining, "%s%s", DIR_CHAR, filename);
-        *pathp = filebuffer;
-        return curlx_fopen(filebuffer, FOPEN_READTEXT);
+#ifdef UNICODE
+    char *fn = curlx_convert_tchar_to_UTF8(filebuffer_t);
+    if(fn) {
+      size_t fn_len = strlen(fn);
+      if(fn_len >= sizeof(filebuffer)) {
+        curlx_free(fn);
+        return NULL;
       }
+      curlx_strcopy(filebuffer, sizeof(filebuffer), fn, fn_len);
+      curlx_free(fn);
+#endif
+      {
+        /* We got a valid filename - get the directory part */
+        char *lastdirchar = strrchr(filebuffer, DIR_CHAR[0]);
+        if(lastdirchar) {
+          size_t remaining;
+          *lastdirchar = 0;
+          /* If we have enough space, build the RC filename */
+          remaining = sizeof(filebuffer) - strlen(filebuffer);
+          if(strlen(filename) < remaining - 1) {
+            curl_msnprintf(lastdirchar, remaining, "%s%s", DIR_CHAR, filename);
+            *pathp = filebuffer;
+            return curlx_fopen(filebuffer, FOPEN_READTEXT);
+          }
+        }
+      }
+#ifdef UNICODE
     }
+#endif
   }
 
   return NULL;

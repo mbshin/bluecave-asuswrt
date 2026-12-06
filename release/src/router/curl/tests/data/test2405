@@ -1,9 +1,10 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 multi
 HTTP
-HTTP/2
+libtest
 </keywords>
 </info>
 
@@ -28,17 +29,17 @@ Funny-head: yesyes
 
 # Client-side
 <client>
+<features>
+wakeup
+</features>
 <server>
-http/2
+http
 </server>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 checking curl_multi_waitfds functionality
 </name>
 <command>
-http://%HOSTIP:%HTTP2PORT/%TESTNUMBER
+http://%HOSTIP:%HTTPPORT/%TESTNUMBER
 </command>
 </client>
 

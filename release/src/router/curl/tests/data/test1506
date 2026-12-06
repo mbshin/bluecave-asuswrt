@@ -1,9 +1,11 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 HTTP
 multi
 verbose logs
+libtest
 </keywords>
 </info>
 
@@ -51,9 +53,6 @@ http
 <features>
 verbose-strings
 </features>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 HTTP GET connection cache limit (CURLMOPT_MAXCONNECTS)
 </name>
@@ -92,7 +91,7 @@ Accept: */*
 * Connection #3 to host server4.example.com:%HTTPPORT left intact
 </file>
 <stripfile>
-$_ = '' if(($_ !~ /left intact/) && ($_ !~ /Closing connection/))
+$_ = '' if(($_ !~ /left intact/) and ($_ !~ /Closing connection/))
 </stripfile>
 </verify>
 </testcase>

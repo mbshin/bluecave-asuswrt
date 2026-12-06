@@ -1,9 +1,12 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 FTP
 PORT
 CURLOPT_SOCKOPTFUNCTION
+timing-dependent
+libtest
 </keywords>
 </info>
 
@@ -19,9 +22,6 @@ hello
 <server>
 ftp
 </server>
-<tool>
-lib%TESTNUMBER
-</tool>
 <name>
 FTP PORT with sockopt callback refusing the accept
 </name>

@@ -1,9 +1,11 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 HTTP
 HTTP GET
 HTTP Basic auth
+libtest
 </keywords>
 </info>
 # Server-side
@@ -105,9 +107,6 @@ Finally, this is the real page!
 <server>
 http
 </server>
-<tool>
-lib2023
-</tool>
 
 <name>
 HTTP authorization retry (Basic)

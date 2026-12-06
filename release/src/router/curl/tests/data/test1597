@@ -1,7 +1,9 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 CURLOPT_PROTOCOLS_STR
+libtest
 </keywords>
 </info>
 
@@ -13,9 +15,6 @@ CURLOPT_PROTOCOLS_STR
 <name>
 CURLOPT_PROTOCOLS_STR
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 </client>
 
 <verify>

@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
@@ -7,9 +8,9 @@ HTTP set cookie
 cookies
 CURLOPT_REFERER
 curl_easy_reset
+libtest
 </keywords>
 </info>
-#
 # Server-side
 <reply>
 <data crlf="headers">
@@ -48,9 +49,6 @@ Content-Type: text/html
 http
 </server>
 # tool is what to use instead of 'curl'
-<tool>
-lib%TESTNUMBER
-</tool>
 
 <name>
 curl_easy_reset with referer and other strings set
@@ -63,7 +61,6 @@ cookies
 </features>
 </client>
 
-#
 # Verify data after the test has been "shot"
 <verify>
 <protocol crlf="headers">

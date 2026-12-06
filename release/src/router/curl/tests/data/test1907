@@ -1,7 +1,9 @@
+<?xml version="1.0" encoding="US-ASCII"?>
 <testcase>
 <info>
 <keywords>
 CURLINFO_EFFECTIVE_URL
+libtest
 </keywords>
 </info>
 
@@ -26,9 +28,6 @@ http
 <name>
 CURLINFO_EFFECTIVE_URL with non-scheme URL
 </name>
-<tool>
-lib%TESTNUMBER
-</tool>
 
 <command>
 %HOSTIP:%HTTPPORT/hello/../%TESTNUMBER

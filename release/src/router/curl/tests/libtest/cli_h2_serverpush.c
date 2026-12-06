@@ -24,7 +24,6 @@
 #include "first.h"
 
 #include "testtrace.h"
-#include "memdebug.h"
 
 static FILE *out_download = NULL;
 
@@ -61,7 +60,7 @@ static int server_push_callback(CURL *parent,
                                 struct curl_pushheaders *headers,
                                 void *userp)
 {
-  char *headp;
+  const char *headp;
   size_t i;
   int *transfers = (int *)userp;
   char filename[128];
@@ -151,13 +150,13 @@ static CURLcode test_cli_h2_serverpush(const char *URL)
   do {
     struct CURLMsg *m;
     int still_running; /* keep number of running handles */
-    CURLMcode mc = curl_multi_perform(multi, &still_running);
+    CURLMcode mresult = curl_multi_perform(multi, &still_running);
 
     if(still_running)
       /* wait for activity, timeout or "nothing" */
-      mc = curl_multi_poll(multi, NULL, 0, 1000, NULL);
+      mresult = curl_multi_poll(multi, NULL, 0, 1000, NULL);
 
-    if(mc)
+    if(mresult)
       break;
 
     /*
@@ -170,6 +169,13 @@ static CURLcode test_cli_h2_serverpush(const char *URL)
       m = curl_multi_info_read(multi, &msgq);
       if(m && (m->msg == CURLMSG_DONE)) {
         CURL *easy = m->easy_handle;
+        if(easy != curl) {
+          char *redirect_url = NULL;
+          if(!curl_easy_getinfo(easy, CURLINFO_REDIRECT_URL,
+                                &redirect_url) && redirect_url)
+            curl_mfprintf(stderr, "**** push redirect URL: %s\n",
+                          redirect_url);
+        }
         transfers--;
         curl_multi_remove_handle(multi, easy);
         curl_easy_cleanup(easy);
