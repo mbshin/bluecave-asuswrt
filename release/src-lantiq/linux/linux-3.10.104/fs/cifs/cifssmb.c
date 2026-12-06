@@ -4375,11 +4375,19 @@ findFirstRetry:
 		/* BB remember to free buffer if error BB */
 		rc = validate_t2((struct smb_t2_rsp *)pSMBr);
 		if (rc == 0) {
-			unsigned int data_off, data_count;
+			unsigned int parm_off, parm_count, data_off, data_count;
 
+			parm_off = le16_to_cpu(pSMBr->t2.ParameterOffset);
+			parm_count = le16_to_cpu(pSMBr->t2.ParameterCount);
 			data_off = le16_to_cpu(pSMBr->t2.DataOffset);
 			data_count = le16_to_cpu(pSMBr->t2.DataCount);
-			if (data_off + data_count > (unsigned int)bytes_returned) {
+			if (parm_count < sizeof(T2_FFIRST_RSP_PARMS) ||
+			    parm_off + parm_count > (unsigned int)bytes_returned) {
+				cifs_dbg(FYI, "%s: bad parameter area offset %u count %u for response of %d\n",
+					 __func__, parm_off, parm_count,
+					 bytes_returned);
+				rc = -EINVAL;
+			} else if (data_off + data_count > (unsigned int)bytes_returned) {
 				cifs_dbg(VFS, "%s: data area offset %u count %u past response length %d\n",
 					 __func__, data_off, data_count,
 					 bytes_returned);
@@ -4516,11 +4524,19 @@ int CIFSFindNext(const unsigned int xid, struct cifs_tcon *tcon,
 	} else {                /* decode response */
 		rc = validate_t2((struct smb_t2_rsp *)pSMBr);
 		if (rc == 0) {
-			unsigned int data_off, data_count;
+			unsigned int parm_off, parm_count, data_off, data_count;
 
+			parm_off = le16_to_cpu(pSMBr->t2.ParameterOffset);
+			parm_count = le16_to_cpu(pSMBr->t2.ParameterCount);
 			data_off = le16_to_cpu(pSMBr->t2.DataOffset);
 			data_count = le16_to_cpu(pSMBr->t2.DataCount);
-			if (data_off + data_count > (unsigned int)bytes_returned) {
+			if (parm_count < sizeof(T2_FNEXT_RSP_PARMS) ||
+			    parm_off + parm_count > (unsigned int)bytes_returned) {
+				cifs_dbg(FYI, "%s: bad parameter area offset %u count %u for response of %d\n",
+					 __func__, parm_off, parm_count,
+					 bytes_returned);
+				rc = -EINVAL;
+			} else if (data_off + data_count > (unsigned int)bytes_returned) {
 				cifs_dbg(VFS, "%s: data area offset %u count %u past response length %d\n",
 					 __func__, data_off, data_count,
 					 bytes_returned);
