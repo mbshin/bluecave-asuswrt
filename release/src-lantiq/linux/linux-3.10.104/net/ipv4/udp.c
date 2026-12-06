@@ -678,6 +678,18 @@ out:
 
 void udp_err(struct sk_buff *skb, u32 info)
 {
+	const int type = icmp_hdr(skb)->type;
+	const int code = icmp_hdr(skb)->code;
+	struct net *net = dev_net(skb->dev);
+
+	/* Create the nexthop exception before socket matching, so that
+	 * whether it is created does not reveal a connected socket's port.
+	 */
+	if (type == ICMP_DEST_UNREACH && code == ICMP_FRAG_NEEDED)
+		ipv4_update_pmtu(skb, net, info, 0, 0, IPPROTO_UDP, 0);
+	else if (type == ICMP_REDIRECT)
+		ipv4_redirect(skb, net, 0, 0, IPPROTO_UDP, 0);
+
 	__udp4_lib_err(skb, info, &udp_table);
 }
 
