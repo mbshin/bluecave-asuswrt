@@ -3070,6 +3070,7 @@ static int ext4_rename(struct inode *old_dir, struct dentry *old_dentry,
 	struct ext4_dir_entry_2 *parent_de;
 
 	dquot_initialize(old_dir);
+	dquot_initialize(old_dentry->d_inode);
 	dquot_initialize(new_dir);
 
 	old_bh = new_bh = dir_bh = NULL;
