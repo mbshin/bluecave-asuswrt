@@ -895,11 +895,6 @@ static NOINLINE int udhcp_recv_raw_packet(struct dhcp_packet *dhcp_pkt, int fd)
 		break;
 	}
 
-	if (bytes < (int) (sizeof(packet.ip) + sizeof(packet.udp))) {
-		log1("packet is too short, ignoring");
-		return -2;
-	}
-
 	if (bytes < ntohs(packet.ip.tot_len)) {
 		/* packet is bigger than sizeof(packet), we did partial read */
 		log1("oversized packet, ignoring");
@@ -908,6 +903,20 @@ static NOINLINE int udhcp_recv_raw_packet(struct dhcp_packet *dhcp_pkt, int fd)
 
 	/* ignore any extra garbage bytes */
 	bytes = ntohs(packet.ip.tot_len);
+
+	/* Check the minimum size only now, after bytes was reduced to the
+	 * (attacker-controlled) ip.tot_len (CVE-2026-88833, upstream 56e9d36bb).
+	 * The packet must also reach packet.data.cookie and have at least
+	 * one byte of options (option 255 is mandatory) (upstream fd1972099).
+	 */
+	if (bytes < (int) (
+			sizeof(packet.ip) + sizeof(packet.udp)
+			+ offsetof(struct dhcp_packet, options)
+			+ 1
+	)) {
+		log1("packet is too short, ignoring");
+		return -2;
+	}
 
 	/* make sure its the right packet for us, and that it passes sanity checks */
 	if (packet.ip.protocol != IPPROTO_UDP
