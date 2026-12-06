@@ -21,12 +21,26 @@
 #include "sysutils.h"
 #include "sycls.h"
 
+#if HAVE_OPENSSL_INIT_SSL
+/* OpenBSD 7.2 does not know OPENSSL_INIT_SETTING */
+int sycOPENSSL_init_ssl(uint64_t opts, const void *settings) {
+   int result;
+   Debug2("OPENSSL_init_ssl("F_uint64_t", %p)", opts, settings);
+   result = OPENSSL_init_ssl(opts, settings);
+   Debug1("OPENSSL_init_ssl() -> %d", result);
+   return result;
+}
+#endif
+
+#if !(defined(HAVE_OPENSSL_INIT_SSL) && defined(HAVE_OPENSSL_INIT_new))
 void sycSSL_load_error_strings(void) {
    Debug("SSL_load_error_strings()");
    SSL_load_error_strings();
    Debug("SSL_load_error_strings() ->");
 }
+#endif
 
+#if HAVE_SSL_library_init
 int sycSSL_library_init(void) {
    int result;
    Debug("SSL_library_init()");
@@ -34,6 +48,27 @@ int sycSSL_library_init(void) {
    Debug1("SSL_library_init() -> %d", result);
    return result;
 }
+#endif
+
+#if HAVE_TLS_client_method
+const SSL_METHOD *sycTLS_client_method(void) {
+   const SSL_METHOD *result;
+   Debug("TLS_client_method()");
+   result = TLS_client_method();
+   Debug1("TLS_client_method() -> %p", result);
+   return result;
+}
+#endif
+
+#if HAVE_TLS_server_method
+const SSL_METHOD *sycTLS_server_method(void) {
+   const SSL_METHOD *result;
+   Debug("TLS_server_method()");
+   result = TLS_server_method();
+   Debug1("TLS_server_method() -> %p", result);
+   return result;
+}
+#endif
 
 #if HAVE_SSLv2_client_method
 const SSL_METHOD *sycSSLv2_client_method(void) {
@@ -91,6 +126,7 @@ const SSL_METHOD *sycSSLv23_server_method(void) {
    return result;
 }
 
+#if HAVE_TLSv1_client_method
 const SSL_METHOD *sycTLSv1_client_method(void) {
    const SSL_METHOD *result;
    Debug("TLSv1_client_method()");
@@ -98,7 +134,9 @@ const SSL_METHOD *sycTLSv1_client_method(void) {
    Debug1("TLSv1_client_method() -> %p", result);
    return result;
 }
+#endif
 
+#if HAVE_TLSv1_server_method
 const SSL_METHOD *sycTLSv1_server_method(void) {
    const SSL_METHOD *result;
    Debug("TLSv1_server_method()");
@@ -106,6 +144,7 @@ const SSL_METHOD *sycTLSv1_server_method(void) {
    Debug1("TLSv1_server_method() -> %p", result);
    return result;
 }
+#endif
 
 #if HAVE_TLSv1_1_client_method
 const SSL_METHOD *sycTLSv1_1_client_method(void) {
@@ -147,6 +186,26 @@ const SSL_METHOD *sycTLSv1_2_server_method(void) {
 }
 #endif
 
+#if HAVE_DTLS_client_method
+const SSL_METHOD *sycDTLS_client_method(void) {
+   const SSL_METHOD *result;
+   Debug("DTLS_client_method()");
+   result = DTLS_client_method();
+   Debug1("DTLS_client_method() -> %p", result);
+   return result;
+}
+#endif
+
+#if HAVE_DTLS_server_method
+const SSL_METHOD *sycDTLS_server_method(void) {
+   const SSL_METHOD *result;
+   Debug("DTLS_server_method()");
+   result = DTLS_server_method();
+   Debug1("DTLS_server_method() -> %p", result);
+   return result;
+}
+#endif
+
 #if HAVE_DTLSv1_client_method
 const SSL_METHOD *sycDTLSv1_client_method(void) {
    const SSL_METHOD *result;
@@ -163,6 +222,26 @@ const SSL_METHOD *sycDTLSv1_server_method(void) {
    Debug("DTLSv1_server_method()");
    result = DTLSv1_server_method();
    Debug1("DTLSv1_server_method() -> %p", result);
+   return result;
+}
+#endif
+
+#if HAVE_DTLSv1_2_client_method
+const SSL_METHOD *sycDTLSv1_2_client_method(void) {
+   const SSL_METHOD *result;
+   Debug("DTLSv1_2_client_method()");
+   result = DTLSv1_2_client_method();
+   Debug1("DTLSv1_2_client_method() -> %p", result);
+   return result;
+}
+#endif
+
+#if HAVE_DTLSv1_2_server_method
+const SSL_METHOD *sycDTLSv1_2_server_method(void) {
+   const SSL_METHOD *result;
+   Debug("DTLSv1_2_server_method()");
+   result = DTLSv1_2_server_method();
+   Debug1("DTLSv1_2_server_method() -> %p", result);
    return result;
 }
 #endif
@@ -241,6 +320,26 @@ int sycSSL_CTX_set_tmp_dh(SSL_CTX *ctx, DH *dh) {
    return result;
 }
 
+#if HAVE_SSL_CTX_set_tlsext_max_fragment_length || defined(SSL_CTX_set_tlsext_max_fragment_length)
+int sycSSL_CTX_set_tlsext_max_fragment_length(SSL_CTX *ctx, uint8_t mode) {
+   int result;
+   Debug2("SSL_CTX_set_tlsext_max_fragment_length(%p, %u)", ctx, mode);
+   result = SSL_CTX_set_tlsext_max_fragment_length(ctx, mode);
+   Debug1("SSL_CTX_set_tlsext_max_fragment_length() -> %d", result);
+   return result;
+}
+#endif
+
+#if HAVE_SSL_CTX_set_max_send_fragment || defined(SSL_CTX_set_max_send_fragment)
+int sycSSL_CTX_set_max_send_fragment(SSL_CTX *ctx, long msf) {
+   int result;
+   Debug2("SSL_CTX_set_max_send_fragment(%p, %ld)", ctx, msf);
+   result = SSL_CTX_set_max_send_fragment(ctx, msf);
+   Debug1("SSL_CTX_set_max_send_fragment() -> %d", result);
+   return result;
+}
+#endif
+
 int sycSSL_set_cipher_list(SSL *ssl, const char *str) {
    int result;
    Debug2("SSL_set_cipher_list(%p, \"%s\")", ssl, str);
@@ -269,8 +368,9 @@ int sycSSL_connect(SSL *ssl) {
    int result;
    Debug1("SSL_connect(%p)", ssl);
    result = SSL_connect(ssl);
+   if (!diag_in_handler) diag_flush();
    Debug1("SSL_connect() -> %d", result);
-   return result;   
+   return result;
 }
 
 int sycSSL_accept(SSL *ssl) {
@@ -278,7 +378,7 @@ int sycSSL_accept(SSL *ssl) {
    Debug1("SSL_accept(%p)", ssl);
    result = SSL_accept(ssl);
    Debug1("SSL_accept() -> %d", result);
-   return result;   
+   return result;
 }
 
 int sycSSL_read(SSL *ssl, void *buf, int num) {
@@ -314,7 +414,7 @@ X509 *sycSSL_get_peer_certificate(SSL *ssl) {
    } else {
       Debug("SSL_get_peer_certificate() -> NULL");
    }
-   return result;   
+   return result;
 }
 
 int sycSSL_shutdown(SSL *ssl) {

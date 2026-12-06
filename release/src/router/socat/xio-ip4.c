@@ -14,13 +14,19 @@
 #include "xio-ip4.h"
 
 
-int xioparsenetwork_ip4(const char *rangename, struct xiorange *range) {
-   struct hostent *maskaddr;
+int xioparsenetwork_ip4(
+	const char *rangename,
+	struct xiorange *range,
+	const int ai_flags[2])
+{
    struct in_addr *netaddr_in = &range->netaddr.ip4.sin_addr;
    struct in_addr *netmask_in = &range->netmask.ip4.sin_addr;
    char *rangename1;	/* a copy of rangename with writing allowed */
    char *delimpos;	/* absolute address of delimiter */
    unsigned int bits;	/* netmask bits */
+   union sockaddr_union sau;
+   socklen_t socklen = sizeof(sau);
+   int rc;
 
    if ((rangename1 = strdup(rangename)) == NULL) {
       Error1("strdup(\"%s\"): out of memory", rangename);
@@ -31,10 +37,10 @@ int xioparsenetwork_ip4(const char *rangename, struct xiorange *range) {
       char *endptr;
       bits = strtoul(delimpos+1, &endptr, 10);
       if (! ((*(delimpos+1) != '\0') && (*endptr == '\0'))) {
-	 Error1("not a valid netmask in \"%s\"", rangename);
+	 Error1("not a valid IPv4 netmask in \"%s\"", rangename);
 	 bits = 32;	/* most secure selection */
       } else if (bits > 32) {
-	 Error1("netmask \"%s\" is too large", rangename);
+	 Error1("IPv4 netmask \"%s\" is too large", rangename);
 	 bits = 32;
       }
       if (bits <= 0) {
@@ -43,31 +49,25 @@ int xioparsenetwork_ip4(const char *rangename, struct xiorange *range) {
 	 netmask_in->s_addr = htonl((0xffffffff << (32-bits)));
       }
    } else if (delimpos = strchr(rangename1, ':')) {
-      if ((maskaddr = Gethostbyname(delimpos+1)) == NULL) {
-	 /* note: cast is req on AIX: */
-	 Error2("gethostbyname(\"%s\"): %s", delimpos+1,
-		h_errno == NETDB_INTERNAL ? strerror(errno) :
-		(char *)hstrerror(h_errno));
-	 return STAT_NORETRY;
+      if ((rc = xioresolve(delimpos+1, NULL, PF_INET, 0, 0,
+			   &sau, &socklen, ai_flags))
+	  != STAT_OK) {
+	 return rc;
       }
-      netmask_in->s_addr = *(uint32_t *)maskaddr->h_addr_list[0];
+      netmask_in->s_addr = sau.ip4.sin_addr.s_addr;
    } else {
       Error1("xioparsenetwork_ip4(\"%s\",,): missing netmask delimiter", rangename);
       free(rangename1);
       return STAT_NORETRY;
    }
    {
-      struct hostent *nameaddr;
       *delimpos = 0;
-      if ((nameaddr = Gethostbyname(rangename1)) == NULL) {
-	 /* note: cast is req on AIX: */
-	 Error2("gethostbyname(\"%s\"): %s", rangename1,
-		h_errno == NETDB_INTERNAL ? strerror(errno) :
-		(char *)hstrerror(h_errno));
-	    free(rangename1);
-	 return STAT_NORETRY;
+      if ((rc = xioresolve(rangename1, NULL, PF_INET, 0, 0,
+			   &sau, &socklen, ai_flags))
+	  != STAT_OK) {
+	 return rc;
       }
-      netaddr_in->s_addr = *(uint32_t *)nameaddr->h_addr_list[0];
+      netaddr_in->s_addr = sau.ip4.sin_addr.s_addr;
    }
    free(rangename1);
    return STAT_OK;

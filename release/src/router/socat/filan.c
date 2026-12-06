@@ -3,7 +3,7 @@
 /* Published under the GNU General Public License V.2, see file COPYING */
 
 /* the subroutine filan makes a "FILe descriptor ANalysis". It checks the
-   type of file descriptor and tries to retrieve as much info about it as 
+   type of file descriptor and tries to retrieve as much info about it as
    possible without modifying its state.
    NOTE: it works on UNIX (kernel) file descriptors, not on libc files! */
 
@@ -28,10 +28,6 @@ struct sockopt {
 
 static int filan_streams_analyze(int fd, FILE *outfile);
 
-/* dirty workaround so we dont get an error on AIX when being linked with
-   libwrap */
-int allow_severity, deny_severity;
-
 /* global variables for configuring filan */
 bool filan_followsymlinks;
 bool filan_rawoutput;
@@ -39,6 +35,7 @@ bool filan_rawoutput;
 
 int sockoptan(int fd, const struct sockopt *optname, int socklay, FILE *outfile);
 int tcpan(int fd, FILE *outfile);
+int tcpan2(int fd, FILE *outfile);
 const char *getfiletypestring(int st_mode);
 
 static int printtime(FILE *outfile, time_t time);
@@ -82,17 +79,20 @@ int filan_file(const char *filename, FILE *outfile) {
    default:
       if ((fd =
 	   Open(filename,  O_RDONLY|O_NOCTTY|O_NONBLOCK
+#ifdef O_NOFOLLOW
+		|(filan_followsymlinks?0:O_NOFOLLOW)
+#endif
 #ifdef O_LARGEFILE
 		|O_LARGEFILE
 #endif
 		, 0700))
 	  < 0) {
-	 Warn2("open(\"%s\", O_RDONLY|O_NOCTTY|O_NONBLOCK|O_LARGEFILE, 0700): %s",
+	 Warn2("open(\"%s\", O_RDONLY|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_LARGEFILE, 0700): %s",
 	       filename, strerror(errno));
       }
    }
-     
-   result = filan_stat(&buf, fd, -1, outfile);
+
+   result = filan_stat(&buf, fd, -1, outfile, filename);
    fputc('\n', outfile);
    return result;
 }
@@ -122,7 +122,7 @@ int filan_fd(int fd, FILE *outfile) {
    }
    Debug2("fd %d is a %s", fd, getfiletypestring(buf.st_mode));
 
-   result = filan_stat(&buf, fd, fd, outfile);
+   result = filan_stat(&buf, fd, fd, outfile, NULL);
 
    if (result >= 0) {
       /* even more dynamic info */
@@ -144,24 +144,64 @@ int filan_fd(int fd, FILE *outfile) {
 	    |POLLMSG
 #endif
 	    ;
+#if HAVE_POLL
 	 if (Poll(&ufds, 1, 0) < 0) {
-	    Warn4("poll({%d, %hd, %hd}, 1, 0): %s",
+	    Warn4("\tpoll({%d, %hd, %hd}, 1, 0): %s",
 		   ufds.fd, ufds.events, ufds.revents, strerror(errno));
 	 } else {
-	    fputs("poll: ", outfile);
-	    if (ufds.revents & POLLIN)   fputs("IN,", outfile);
-	    if (ufds.revents & POLLPRI)  fputs("PRI,", outfile);
-	    if (ufds.revents & POLLOUT)  fputs("OUT,", outfile);
-	    if (ufds.revents & POLLERR)  fputs("ERR,", outfile);
-	    if (ufds.revents & POLLNVAL) fputs("NVAL,", outfile);
-#ifdef FIONREAD
+	    bool comma = false;
+
+	    fputs("\tpoll: ", outfile);
 	    if (ufds.revents & POLLIN) {
+	       fputs("IN", outfile);
+#ifdef FIONREAD
 	       size_t sizet;
 	       if ((result = Ioctl(fd, FIONREAD, &sizet) >= 0)) {
-		  fprintf (outfile, "; FIONREAD="F_Zu, sizet);
+		  fprintf (outfile, "(FIONREAD="F_Zu")", sizet);
 	       }
-	    }
 #endif /* defined(FIONREAD) */
+	       comma = true;
+	    }
+	    if (ufds.revents & POLLPRI) {
+	       if (comma)  fputc(',', outfile);
+	       fputs("PRI", outfile);
+	       comma = true;
+	    }
+	    if (ufds.revents & POLLOUT) {
+	       if (comma)  fputc(',', outfile);
+	       fputs("OUT", outfile);
+#ifdef FIONSPACE	/* e.g. NetBSD-9 */
+	       size_t sizet;
+	       if ((result = Ioctl(fd, FIONSPACE, &sizet) >= 0)) {
+		  fprintf (outfile, "(FIONSPACE="F_Zu")", sizet);
+	       }
+#endif /* defined(FIONSPACE) */
+	       comma = true;
+	    }
+	    if (ufds.revents & POLLERR) {
+	       char x = 0;
+	       int flags;
+	       ssize_t rc;
+	       if (comma)  fputc(',', outfile);
+	       fputs("ERR", outfile);
+	       flags = Fcntl(ufds.fd, F_GETFL);
+	       if (flags < 0) {
+		  fprintf(outfile, "(%s),", strerror(errno));
+	       } else if ((flags & O_ACCMODE) == O_RDONLY || (flags & O_ACCMODE) == O_RDWR) {
+		  rc = read(ufds.fd, &x, 0);
+		  if (rc <= 0) /* just make gcc happy regarding rc */
+		     fprintf(outfile, "(rd:%s),", strerror(errno));
+	       } else if ((flags & O_ACCMODE) == O_WRONLY) {
+		  rc = write(ufds.fd, &x, 0);
+		  fprintf(outfile, "(wr:%s)", strerror(errno));
+	       }
+	       comma = true;
+	    }
+	    if (ufds.revents & POLLNVAL) {
+	       if (comma)  fputc(',', outfile);
+	       fputs("NVAL", outfile);
+	       comma = true;
+	    }
 #if _WITH_SOCKET && defined(MSG_DONTWAIT)
 	    if ((ufds.revents & POLLIN) && isasocket(fd)) {
 	       char _peername[SOCKADDR_MAX];
@@ -199,7 +239,8 @@ int filan_fd(int fd, FILE *outfile) {
 	       }
 	    }
 #endif /* _WITH_SOCKET && defined(MSG_DONTWAIT) */
-	 }	 
+	 }
+#endif /* HAVE_POLL */
       }
    }
    fputc('\n', outfile);
@@ -213,7 +254,12 @@ int filan_stat(
 #else
 	       struct stat *buf
 #endif /* !HAVE_STAT64 */
-	       , int statfd, int dynfd, FILE *outfile) {
+	       , int statfd, int dynfd, FILE *outfile,
+	       const char *filename 	/* Linux does not (yet) provide an
+					   freadlink system call, so we need
+					   the original name for readlink in
+					   case it is a symlink */
+	       ) {
    char stdevstr[8];
 
    /* print header */
@@ -371,6 +417,9 @@ int filan_stat(
   if (statfd >= 0) { /*!indent */
    switch (buf->st_mode&S_IFMT) {
    case (S_IFIFO):	/* 1, FIFO */
+#if defined(F_GETPIPE_SZ)
+      fprintf(outfile, "\tF_GETPIPE_SZ=%d", Fcntl(statfd, F_GETPIPE_SZ));
+#endif
       break;
    case (S_IFCHR):	/* 2, character device */
       cdevan(statfd, outfile);
@@ -381,7 +430,11 @@ int filan_stat(
       break;
    case (S_IFREG):	/* 8, regular file */
       break;
+#ifdef S_IFLNK
    case (S_IFLNK):	/* 10, symbolic link */
+      /* we wait for freadlink() system call */
+      break;
+#endif /* S_IFLNK */
       break;
 #ifdef S_IFSOCK
    case (S_IFSOCK): /* 12, socket */
@@ -394,6 +447,23 @@ int filan_stat(
       break;
 #endif /* S_IFSOCK */
    }
+  } else {
+     switch (buf->st_mode&S_IFMT) {
+#ifdef S_IFLNK
+     case (S_IFLNK):	/* 10, symbolic link */
+	{
+	   char linktarget[PATH_MAX+1];
+	   memset(linktarget, 0, PATH_MAX+1);
+	   if (Readlink(filename, linktarget, PATH_MAX) < 0) {
+	      Warn3("readlink(\"%s\", linktarget, %d): %s",
+		    filename, PATH_MAX, strerror(errno));
+	   } else {
+	      fprintf(outfile, "LINKTARGET=%s", linktarget);
+	   }
+	}
+	break;
+#endif /* S_IFLNK */
+     }
   }
    /* ioctl() */
    return 0;
@@ -488,7 +558,7 @@ int cdevan(int fd, FILE *outfile) {
 	 Warn3("tcgetattr(%d, %p): %s", fd, &termarg, strerror(errno));
 	 return -1;
       }
-      fprintf(outfile, " \tIFLAGS=%08x OFLAGS=%08x CFLAGS=%08x LFLAGS=%08x",
+      fprintf(outfile, " \tIFLAGS=0x%06x OFLAGS=0x%06x CFLAGS=0x%06x LFLAGS=0x%06x",
 	      (unsigned int)termarg.c_iflag,
 	      (unsigned int)termarg.c_oflag,
 	      (unsigned int)termarg.c_cflag,
@@ -517,6 +587,17 @@ int cdevan(int fd, FILE *outfile) {
 	    fprintf(outfile, " cc[%d]=%s", i, s);
 	 }
       }
+
+#if defined(TIOCGWINSZ)
+      /* terminal window size */
+      struct winsize winsize;
+      if (Ioctl(fd, TIOCGWINSZ, &winsize) == 0) {
+	 fprintf(outfile, " terminal window size:   %ux%u",
+		 winsize.ws_col, winsize.ws_row);
+	 fprintf(outfile, " terminal window pixels: %ux%u",
+		 winsize.ws_xpixel, winsize.ws_ypixel);
+      }
+#endif /* TIOCGWINSZ */
    }
 #endif /* _WITH_TERMIOS */
    return 0;
@@ -529,20 +610,18 @@ int sockan(int fd, FILE *outfile) {
 #define FILAN_NAMELEN 256
    socklen_t optlen;
    int result /*0, i*/;
-   static const char *socktypes[] = {
-      "undef", "STREAM", "DGRAM", "RAW", "RDM",
-      "SEQPACKET", "undef", "undef", "undef", "undef", 
-      "PACKET", "undef" } ;
    char nambuff[FILAN_NAMELEN];
    /* in Linux these optcodes are 'enum', but on AIX they are bits! */
    static const struct sockopt sockopts[] = {
       {SO_DEBUG, "DEBUG"},
       {SO_REUSEADDR, "REUSEADDR"},
-      {SO_TYPE, "TYPE"},
-      {SO_ERROR, "ERROR"},
-#ifdef SO_PROTOTYPE
+#ifdef SO_PROTOCOL
+      {SO_PROTOCOL, "PROTOCOL"},
+#elif defined(SO_PROTOTYPE)
       {SO_PROTOTYPE, "PROTOTYPE"},
 #endif
+      {SO_TYPE, "TYPE"},
+      {SO_ERROR, "ERROR"},
       {SO_DONTROUTE, "DONTROUTE"},
       {SO_BROADCAST, "BROADCAST"},
       {SO_SNDBUF, "SNDBUF"},
@@ -617,8 +696,12 @@ int sockan(int fd, FILE *outfile) {
       Debug4("getsockopt(%d, SOL_SOCKET, SO_TYPE, %p, {"F_socklen"}): %s",
 	     fd, optval.c, optlen, strerror(errno));
    } else {
+#     define TYPENAMEMAX 16
+      char typename[TYPENAMEMAX];
+      sockettype(*optval.i, typename, sizeof(typename));
+
       Debug3("fd %d: socket of type %d (\"%s\")", fd, *optval.i,
-	  socktypes[*optval.i]);
+	  typename);
    }
 
    optname = sockopts; while (optname->so) {
@@ -745,6 +828,9 @@ int ipan(int fd, FILE *outfile) {
 #ifdef IP_RECVTOS
       {IP_RECVTOS,      "IP_RECVTOS"},
 #endif
+#ifdef IP_TRANSPARENT
+      {IP_TRANSPARENT,  "IP_TRANSPARENT"},
+#endif
 #ifdef IP_MTU
       {IP_MTU,          "IP_MTU"},
 #endif
@@ -759,22 +845,29 @@ int ipan(int fd, FILE *outfile) {
 #endif
       {0, NULL} } ;
    const struct sockopt *optname;
-   int opttype;
-   socklen_t optlen = sizeof(opttype);
-   
+   int optproto;
+   socklen_t optlen = sizeof(optproto);
+
    optname = ipopts; while (optname->so) {
       sockoptan(fd, optname, SOL_IP, outfile);
       ++optname;
    }
-   /* want to pass the fd to the next layer protocol. dont know how to get the
-      protocol number from the fd? use TYPE to identify TCP. */
-   if (Getsockopt(fd, SOL_SOCKET, SO_TYPE, &opttype, &optlen) >= 0) {
-      switch (opttype) {
+   /* want to pass the fd to the next layer protocol. */
+#if defined(SO_PROTOCOL) || defined(SO_PROTOTYPE)
+   if (
+#ifdef SO_PROTOCOL
+       Getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &optproto, &optlen)
+#elif defined(SO_PROTOTYPE)
+       Getsockopt(fd, SOL_SOCKET, SO_PROTOTYPE, &optproto, &optlen)
+#endif
+       >= 0) {
+      switch (optproto) {
 #if WITH_TCP
-      case SOCK_STREAM: tcpan(fd, outfile); break;
+      case IPPROTO_TCP: tcpan(fd, outfile); break;
 #endif
       }
    }
+#endif /* defined(SO_PROTOCOL) || defined(SO_PROTOTYPE) */
    return 0;
 }
 #endif /* WITH_IP */
@@ -789,7 +882,7 @@ int ip6an(int fd, FILE *outfile) {
 #endif
       {0, NULL} } ;
    const struct sockopt *optname;
-   
+
    optname = ip6opts; while (optname->so) {
       sockoptan(fd, optname, SOL_IPV6, outfile);
       ++optname;
@@ -885,8 +978,46 @@ int tcpan(int fd, FILE *outfile) {
       sockoptan(fd, optname, SOL_TCP, outfile);
       ++optname;
    }
+
+#ifdef TCP_INFO
+   tcpan2(fd, outfile);
+#endif
    return 0;
 }
+#endif /* WITH_TCP */
+
+#if WITH_TCP && defined(TCP_INFO)
+
+int tcpan2(int fd, FILE *outfile) {
+   struct tcp_info tcpinfo;
+   socklen_t tcpinfolen = sizeof(tcpinfo);
+   int result;
+
+   result = Getsockopt(fd, SOL_TCP, TCP_INFO, &tcpinfo, &tcpinfolen);
+   if (result < 0) {
+      Debug4("getsockopt(%d, SOL_TCP, TCP_INFO, %p, {"F_Zu"}): %s",
+	     fd, &tcpinfo, sizeof(tcpinfo), strerror(errno));
+      return -1;
+   }
+   fprintf(outfile, "%s={%u}\t", "TCPI_STATE",		tcpinfo.tcpi_state);
+#if 0  /* on BSD these components are prefixed with __ - I get tired... */
+   fprintf(outfile, "%s={%u}\t", "TCPI_CA_STATE", 	tcpinfo.tcpi_ca_state);
+   fprintf(outfile, "%s={%u}\t", "TCPI_RETRANSMITS", 	tcpinfo.tcpi_retransmits);
+   fprintf(outfile, "%s={%u}\t", "TCPI_PROBES", 	tcpinfo.tcpi_probes);
+   fprintf(outfile, "%s={%u}\t", "TCPI_BACKOFF", 	tcpinfo.tcpi_backoff);
+#endif
+   fprintf(outfile, "%s={%u}\t", "TCPI_OPTIONS", 	tcpinfo.tcpi_options);
+   fprintf(outfile, "%s={%u}\t", "TCPI_SND_WSCALE", 	tcpinfo.tcpi_snd_wscale);
+   fprintf(outfile, "%s={%u}\t", "TCPI_RCV_WSCALE", 	tcpinfo.tcpi_rcv_wscale);
+#if LATER
+   fprintf(outfile, "%s={%u}\t", "TCPI_DELIVERY_RATE_APP_LIMITED", tcpinfo.tcpi_delivery_rate_app_limited);
+   fprintf(outfile, "%s={%u}\t", "TCPI_FASTOPEN_CLIENT_FAIL", tcpinfo.tcpi_fastopen_client_fail);
+   fprintf(outfile, "%s={%u}\t", "TCPI_", tcpinfo.tcpi_);
+#endif
+
+   return 0;
+}
+
 #endif /* WITH_TCP */
 
 
@@ -974,7 +1105,7 @@ const char *getfiletypestring(int st_mode) {
 }
 
 static int printtime(FILE *outfile, time_t time) {
-   const char *s;
+   char *s;
 
    if (filan_rawoutput) {
       fprintf(outfile, "\t"F_time, time);
@@ -985,4 +1116,4 @@ static int printtime(FILE *outfile, time_t time) {
       fputs(s, outfile);
    }
    return 0;
-}   
+}

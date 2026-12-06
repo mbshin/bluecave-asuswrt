@@ -25,14 +25,15 @@ struct sockopt {
 };
 
 
-int statname(const char *file, int fd, int filetype, FILE *outfile);
+int statname(const char *file, int fd, int filetype, FILE *outfile, char style);
 int cdevname(int fd, FILE *outfile);
-int sockname(int fd, FILE *outfile);
+int sockname(int fd, FILE *outfile, char style);
 int unixame(int fd, FILE *outfile);
 int tcpname(int fd, FILE *outfile);
 
 
-int fdname(const char *file, int fd, FILE *outfile, const char *numform) {
+int fdname(const char *file, int fd, FILE *outfile, const char *numform,
+	   char style) {
    struct stat buf = {0};
    int filetype;
    Debug1("checking file descriptor %u", fd);
@@ -49,17 +50,17 @@ int fdname(const char *file, int fd, FILE *outfile, const char *numform) {
       if (numform != NULL) {
 	 fprintf(outfile, numform, fd);
       }
-      return statname(file, fd, filetype, outfile);
+      return statname(file, fd, filetype, outfile, style);
    } else {
       if (Stat(file, &buf) < 0) {
 	 Error2("stat(\"%s\"): %s", file, strerror(errno));
       }
       filetype = (buf.st_mode&S_IFMT)>>12;
-      return statname(file, -1, filetype, outfile);
+      return statname(file, -1, filetype, outfile, style);
    }
 }
 
-#if HAVE_PROC_DIR_FD
+#if HAVE_PROC_DIR_FD || HAVE_PROC_DIR_PATH
 static int procgetfdname(int fd, char *filepath, size_t pathsize) {
    static pid_t pid = -1;
    char procpath[PATH_MAX];
@@ -88,31 +89,38 @@ static int procgetfdname(int fd, char *filepath, size_t pathsize) {
       }
    }
 #endif /* !HAVE_STAT64 */
-       
+
    if (pid < 0)  pid = Getpid();
-   snprintf(procpath, sizeof(procpath), "/proc/"F_pid"/fd/%d", pid, fd);
+   snprintf(procpath, sizeof(procpath), "/proc/"F_pid"/"
+#if HAVE_PROC_DIR_PATH
+	    "path"
+#else
+	    "fd"
+#endif
+	    "/%d", pid, fd);
    if ((len = Readlink(procpath, filepath, pathsize-1)) < 0) {
-      Error4("readlink(\"%s\", %p, "F_Zu"): %s",
-	     procpath, filepath, pathsize, strerror(errno));
-      return -1;
+      Notice4("readlink(\"%s\", %p, "F_Zu"): %s",
+	      procpath, filepath, pathsize, strerror(errno));
+      len = 0;
    }
    filepath[len] = '\0';
    return 0;
 }
-#endif /* HAVE_PROC_DIR_FD */
-   
-int statname(const char *file, int fd, int filetype, FILE *outfile) {
+#endif /* HAVE_PROC_DIR_FD || HAVE_PROC_DIR_PATH */
+
+int statname(const char *file, int fd, int filetype, FILE *outfile,
+	     char style) {
    char filepath[PATH_MAX];
 
    filepath[0] = '\0';
-#if HAVE_PROC_DIR_FD
+#if HAVE_PROC_DIR_FD || HAVE_PROC_DIR_PATH
    if (fd >= 0) {
       procgetfdname(fd, filepath, sizeof(filepath));
       if (filepath[0] == '/') {
 	 file = filepath;
       }
    }
-#endif /*  HAVE_PROC_DIR_FD */
+#endif /*  HAVE_PROC_DIR_FD || HAVE_PROC_DIR_PATH */
    /* now see for type specific infos */
    switch (filetype) {
    case (S_IFIFO>>12):	/* 1, FIFO */
@@ -143,7 +151,7 @@ int statname(const char *file, int fd, int filetype, FILE *outfile) {
    case (S_IFSOCK>>12): /* 12, socket */
 #if _WITH_SOCKET
       if (fd >= 0) {
-	 sockname(fd, outfile);
+	 sockname(fd, outfile, style);
       } else if (file) {
 	 fprintf(outfile, "socket %s", file);
       } else {
@@ -154,6 +162,18 @@ int statname(const char *file, int fd, int filetype, FILE *outfile) {
       return -1;
 #endif /* !_WITH_SOCKET */
       break;
+#ifdef S_IFDOOR
+   case (S_IFDOOR>>12):	/* 13, door (Solaris) */
+      fputs("door", outfile);
+      if (file) fprintf(outfile, " %s", file);
+      break;
+#endif /* HAVE_MACRO_S_IFDOOR */
+#ifdef S_IFPORT
+   case (S_IFPORT>>12):	/* 14, event port (Solaris) */
+      fputs("event_port", outfile);
+      if (file) fprintf(outfile, " %s", file);
+      break;
+#endif /* HAVE_MACRO_S_IFPORT */
    }
    /* ioctl() */
    fputc('\n', outfile);
@@ -186,138 +206,323 @@ int cdevname(int fd, FILE *outfile) {
    return 0;
 }
 
+int sockettype(int socktype, char *typename, size_t typenamemax) {
+   switch (socktype) {
+   case SOCK_STREAM:    strncpy(typename,  "stream",    typenamemax); break;
+   case SOCK_DGRAM:     strncpy(typename,  "dgram",     typenamemax); break;
+   case SOCK_SEQPACKET: strncpy(typename,  "seqpacket", typenamemax); break;
+   case SOCK_RAW:       strncpy(typename,  "raw",       typenamemax); break;
+   case SOCK_RDM:       strncpy(typename,  "rdm",       typenamemax); break;
+#ifdef SOCK_PACKET
+   case SOCK_PACKET:    strncpy(typename,  "packet",    typenamemax); break;
+#endif
+   default:             snprintf(typename, typenamemax, "socktype%u", socktype); break;
+   }
+   return 0;
+}
 
 #if _WITH_SOCKET
-int sockname(int fd, FILE *outfile) {
+int sockname(int fd, FILE *outfile, char style) {
 #define FDNAME_OPTLEN 256
 #define FDNAME_NAMELEN 256
    socklen_t optlen;
+#if (WITH_IP4 || WITH_IP6) && ( HAVE_GETPROTOBYNUMBER || HAVE_GETPROTOBYNUMBER_R )
+   struct protoent protoent, *protoentp;
+#endif
+#define PROTONAMEMAX 1024
+   char protoname[PROTONAMEMAX] = "";
+#if defined(SO_PROTOCOL) || defined(SO_PROTOTYPE)
+   int proto = 0;
+#endif
    int opttype;
 #ifdef SO_ACCEPTCONN
-   int optacceptconn;
+   int optacceptconn = 0; 	/* OpenBSD does not give value on unix dgram */
 #endif
    int result /*0, i*/;
-   char namebuff[FDNAME_NAMELEN];
-   char peerbuff[FDNAME_NAMELEN];
+   char socknamebuff[FDNAME_NAMELEN];
+   char peernamebuff[FDNAME_NAMELEN];
    /* in Linux these optcodes are 'enum', but on AIX they are bits! */
    union sockaddr_union sockname, peername;	/* the longest I know of */
-   socklen_t namelen;
+   socklen_t socknamelen, peernamelen;
+#     define TYPENAMEMAX 16
+      char typename[TYPENAMEMAX];
 #if 0 && defined(SIOCGIFNAME)
    /*Linux struct ifreq ifc = {{{ 0 }}};*/
    struct ifreq ifc = {{ 0 }};
 #endif
+   int rc;
 
-   optlen = FDNAME_OPTLEN;
-
+#if defined(SO_PROTOCOL) || defined(SO_PROTOTYPE)
+   optlen = sizeof(proto);
+#ifdef SO_PROTOCOL
+   rc = Getsockopt(fd, SOL_SOCKET, SO_PROTOCOL,   &proto,         &optlen);
+#elif defined(SO_PROTOTYPE)
+   rc = Getsockopt(fd, SOL_SOCKET, SO_PROTOTYPE,  &proto,         &optlen);
+#endif
+   if (rc < 0) {
+#ifdef SO_PROTOCOL
+      Notice5("getsocktop(%d, SOL_SOCKET, SO_PROTOCOL, &%p, {"F_socklen"}): errno=%d (%s)",
+	      fd, &proto, optlen, errno, strerror(errno));
+#else
+      Notice5("getsocktop(%d, SOL_SOCKET, SO_PROTOTYPE, &%p, {"F_socklen"}): errno=%d (%s)",
+	      fd, &proto, optlen, errno, strerror(errno));
+#endif
+   }
+#endif /* defined(SO_PROTOCOL) || defined(SO_PROTOTYPE) */
+   optlen = sizeof(opttype);
    Getsockopt(fd, SOL_SOCKET, SO_TYPE,       &opttype,       &optlen);
+   sockettype(opttype, typename, sizeof(typename));
+
+   optlen = sizeof(optacceptconn);
 #ifdef SO_ACCEPTCONN
    Getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &optacceptconn, &optlen);
 #endif
 
-   namelen = sizeof(sockname);
-   result = Getsockname(fd, &sockname.soa, &namelen);
+   socknamelen = sizeof(sockname);
+   result = Getsockname(fd, &sockname.soa, &socknamelen);
    if (result < 0) {
       Error2("getsockname(%d): %s", fd, strerror(errno));
       return -1;
    }
 
-   namelen = sizeof(peername);
-   result = Getpeername(fd, (struct sockaddr *)&peername, &namelen);
+#if (WITH_IP4 || WITH_IP6) && ( defined(SO_PROTOCOL) || defined(SO_PROTOTYPE) )
+   if (sockname.soa.sa_family == AF_INET ||
+       sockname.soa.sa_family == AF_INET6) {
+#if HAVE_GETPROTOBYNUMBER_R==1 /* Linux */
+      rc = getprotobynumber_r(proto, &protoent, protoname, sizeof(protoname), &protoentp);
+      if (protoentp == NULL) {
+	 Warn2("sockname(): getprotobynumber_r(proto=%d, ...): %s",
+	       proto, strerror(rc));
+      } else
+	 strncpy(protoname, protoentp->p_name, sizeof(protoname));
+#elif HAVE_GETPROTOBYNUMBER_R==2 /* Solaris */
+      {
+#     define FILAN_GETPROTOBYNUMBER_R_BUFLEN 1024
+	 char buffer[FILAN_GETPROTOBYNUMBER_R_BUFLEN];
+	 protoentp = getprotobynumber_r(proto, &protoent, buffer, FILAN_GETPROTOBYNUMBER_R_BUFLEN);
+	 if (protoentp == NULL) {
+	    Warn2("sockname(): getprotobynumber_r(proto=%d, ...): %s",
+		  proto, strerror(rc));
+	 } else {
+	    strncpy(protoname, protoentp->p_name, sizeof(protoname));
+	 }
+      }
+#elif HAVE_GETPROTOBYNUMBER_R==3 /* AIX, OpenBSD */
+      {
+	 struct protoent_data proto_data = { 0 }; 	/* OpenBSD might SIGSEGV */
+	 rc = getprotobynumber_r(proto, &protoent, &proto_data);
+	 if (rc == 0) {
+	    strncpy(protoname, protoent.p_name, sizeof(protoname));
+	    endprotoent_r(&proto_data);
+	 }
+      }
+#endif
+      if (strlen(protoname) == 0) {
+	 switch (proto) {
+	 case IPPROTO_TCP:     strcpy(protoname, "tcp"); break;
+	 case IPPROTO_UDP:     strcpy(protoname, "udp"); break;
+#if IPPROTO_DCCP
+	 case IPPROTO_DCCP:    strcpy(protoname, "dccp"); break;
+#endif
+#if IPPROTO_SCTP
+	 case IPPROTO_SCTP:    strcpy(protoname, "sctp"); break;
+#endif
+#if IPPROTO_UDPLITE
+	 case IPPROTO_UDPLITE: strcpy(protoname, "udplite"); break;
+#endif
+	 default: sprintf(protoname, "proto%d", proto); break;
+	 }
+      }
+   }
+#else /* ! ( (WITH_IP4 || WITH_IP6) && (defined(SO_PROTOCOL) || defined(SO_PROTOTYPE)) ) */
+   if (opttype == SOCK_STREAM) {
+      strcpy(protoname, "(stream)");
+   } else if (opttype == SOCK_DGRAM) {
+      strcpy(protoname, "(dgram)");
+#ifdef SOCK_RAW
+   } else if (opttype == SOCK_RAW) {
+      strcpy(protoname, "(raw)");
+#endif
+#ifdef SOCK_RDM
+   } else if (opttype == SOCK_RDM) {
+      strcpy(protoname, "(rdm)");
+#endif
+#ifdef SOCK_SEQPACKET
+   } else if (opttype == SOCK_SEQPACKET) {
+      strcpy(protoname, "(seqpacket)");
+#endif
+#ifdef SOCK_DCCP
+   } else if (opttype == SOCK_DCCP) {
+      strcpy(protoname, "(dccp)");
+#endif
+#ifdef SOCK_PACKET
+   } else if (opttype == SOCK_PACKET) {
+      strcpy(protoname, "(packet)");
+#endif
+   } else {
+      strcpy(protoname, "socket");
+   }
+#endif /* ! ( (WITH_IP4 || WITH_IP6) && (defined(SO_PROTOCOL) || defined(SO_PROTOTYPE)) ) */
+
+   peernamelen = sizeof(peername);
+   result = Getpeername(fd, (struct sockaddr *)&peername, &peernamelen);
    if (result < 0) {
-      Error2("getpeername(%d): %s", fd, strerror(errno));
+      Warn2("getpeername(%d): %s", fd, strerror(errno));
    }
 
    switch (sockname.soa.sa_family) {
 #if WITH_UNIX
    case AF_UNIX:
+     switch (style) {
+     case 's':
       fprintf(outfile, "unix%s%s %s",
 	      opttype==SOCK_DGRAM?"datagram":"",
 #ifdef SO_ACCEPTCONN
 	      optacceptconn?"(listening)":
 #endif
 	      "",
-	      sockaddr_unix_info(&sockname.un, namelen,
-				 namebuff, sizeof(namebuff)));
+	      sockaddr_unix_info(&sockname.un, socknamelen,
+				 socknamebuff, sizeof(socknamebuff)));
       break;
+     case 'S':
+	/* sockettype(opttype, typename, TYPENAMEMAX); */
+	fprintf(outfile, "unix %s-%s %s %s",
+		sockaddr_unix_info(&sockname.un, socknamelen,
+				   socknamebuff, sizeof(socknamebuff)),
+		sockaddr_unix_info(&peername.un, peernamelen,
+				   peernamebuff, sizeof(peernamebuff)),
+		typename,
+#ifdef SO_ACCEPTCONN
+		optacceptconn?"(listening)":
 #endif
+		"");
+	break;
+     }
+     break;
+#endif /* WITH_UNIX */
 #if WITH_IP4
    case AF_INET:
+     switch (style) {
+     case 's':
       switch (opttype) {
 #if WITH_TCP
       case SOCK_STREAM:
-	 fprintf(outfile, "tcp%s %s %s",
+	 fprintf(outfile, "%s%s %s %s",
+		 protoname,
 #ifdef SO_ACCEPTCONN
 		 optacceptconn?"(listening)":
 #endif
 		 "",
 		 sockaddr_inet4_info(&sockname.ip4,
-				     namebuff, sizeof(namebuff)),
+				     socknamebuff, sizeof(socknamebuff)),
 		 sockaddr_inet4_info(&peername.ip4,
-				     peerbuff, sizeof(peerbuff)));
+				     peernamebuff, sizeof(peernamebuff)));
 	 break;
 #endif
 #if WITH_UDP
       case SOCK_DGRAM:
-	 fprintf(outfile, "udp%s %s %s",
+	 fprintf(outfile, "%s%s %s %s",
+		 protoname,
 #ifdef SO_ACCEPTCONN
 		 optacceptconn?"(listening)":
 #endif
 		 "",
 		 sockaddr_inet4_info(&sockname.ip4,
-				     namebuff, sizeof(namebuff)),
+				     socknamebuff, sizeof(socknamebuff)),
 		 sockaddr_inet4_info(&peername.ip4,
-				     peerbuff, sizeof(peerbuff)));
+				     peernamebuff, sizeof(peernamebuff)));
 	 break;
 #endif
       default:
 	 fprintf(outfile, "ip %s",
 		 sockaddr_inet4_info(&sockname.ip4,
-				     namebuff, sizeof(namebuff)));
+				     socknamebuff, sizeof(socknamebuff)));
 	 break;
       }
       break;
+     case 'S':
+	fprintf(outfile, "%s %s-%s (%s) %s",
+		protoname,
+		 sockaddr_inet4_info(&sockname.ip4,
+				     socknamebuff, sizeof(socknamebuff)),
+		 sockaddr_inet4_info(&peername.ip4,
+				     peernamebuff, sizeof(peernamebuff)),
+		typename,
+#ifdef SO_ACCEPTCONN
+		 optacceptconn?"(listening)":
+#endif
+		"");
+	break;
+     }
+     break;
 #endif /* WITH_IP4 */
 
 #if WITH_IP6
    case AF_INET6:
+     switch (style) {
+     case 's':
       switch (opttype) {
 #if WITH_TCP
       case SOCK_STREAM:
-	 fprintf(outfile, "tcp6%s %s %s",
+	 fprintf(outfile, "%s6%s %s %s",
+		 protoname,
 #ifdef SO_ACCEPTCONN
 		 optacceptconn?"(listening)":
 #endif
 		 "",
 		 sockaddr_inet6_info(&sockname.ip6,
-				     namebuff, sizeof(namebuff)),
+				     socknamebuff, sizeof(socknamebuff)),
 		 sockaddr_inet6_info(&peername.ip6,
-				     peerbuff, sizeof(peerbuff)));
+				     peernamebuff, sizeof(peernamebuff)));
 	 break;
 #endif
 #if WITH_UDP
       case SOCK_DGRAM:
-	 fprintf(outfile, "udp6%s %s %s",
+	 fprintf(outfile, "%s6%s %s %s",
+		 protoname,
 #ifdef SO_ACCEPTCONN
 		 optacceptconn?"(listening)":
 #endif
 		 "",
 		 sockaddr_inet6_info(&sockname.ip6,
-				     namebuff, sizeof(namebuff)),
+				     socknamebuff, sizeof(socknamebuff)),
 		 sockaddr_inet6_info(&peername.ip6,
-				     peerbuff, sizeof(peerbuff)));
+				     peernamebuff, sizeof(peernamebuff)));
 	 break;
 #endif
       default:
 	 fprintf(outfile, "ip6 %s",
 		 sockaddr_inet6_info(&sockname.ip6,
-				     namebuff, sizeof(namebuff)));
+				     socknamebuff, sizeof(socknamebuff)));
 	 break;
       }
+      break;
+     case 'S':
+	fprintf(outfile, "%s6 %s-%s (%s) %s",
+		protoname,
+		 sockaddr_inet6_info(&sockname.ip6,
+				     socknamebuff, sizeof(socknamebuff)),
+		 sockaddr_inet6_info(&peername.ip6,
+				     peernamebuff, sizeof(peernamebuff)),
+		typename,
+#ifdef SO_ACCEPTCONN
+		 optacceptconn?"(listening)":
+#endif
+		"");
+	break;
+     }
+     break;
 #endif /* WITH_IP6 */
+
    default:
-      fputs("socket", outfile);
+      fprintf(outfile, "socket(family/domain=%d)", sockname.soa.sa_family);
    }
 
+#if HAVE_GETPROTOENT
+   if (ipproto >= 0) {
+      endprotoent();
+   }
+#endif
    return result;
 #undef FDNAME_OPTLEN
 #undef FDNAME_NAMELEN

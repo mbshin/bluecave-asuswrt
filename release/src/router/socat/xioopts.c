@@ -7,10 +7,12 @@
 #include "xiosysincludes.h"
 #include "xioopen.h"
 #include "xio-unix.h"
+#include "xio-ip.h"
 
 #include "xiomodes.h"
 #include "xiolockfile.h"
 #include "nestlex.h"
+#include "xiohelp.h"
 
 bool xioopts_ignoregroups;
 
@@ -19,37 +21,37 @@ bool xioopts_ignoregroups;
 #if WITH_NAMED
 #  define IF_NAMED(a,b) {a,b},
 #else
-#  define IF_NAMED(a,b) 
+#  define IF_NAMED(a,b)
 #endif
 
-#if WITH_PIPE || WITH_GOPEN
+#if WITH_OPEN
 #  define IF_OPEN(a,b) {a,b},
 #else
-#  define IF_OPEN(a,b) 
+#  define IF_OPEN(a,b)
 #endif
 
 #if WITH_TERMIOS
 #  define IF_TERMIOS(a,b) {a,b},
 #else
-#  define IF_TERMIOS(a,b) 
+#  define IF_TERMIOS(a,b)
 #endif
 
 #if WITH_EXEC
 #  define IF_EXEC(a,b) {a,b},
 #else
-#  define IF_EXEC(a,b) 
+#  define IF_EXEC(a,b)
 #endif
 
 #if _WITH_SOCKET
 #  define IF_SOCKET(a,b) {a,b},
 #else
-#  define IF_SOCKET(a,b) 
+#  define IF_SOCKET(a,b)
 #endif
 
 #if WITH_LISTEN
 #  define IF_LISTEN(a,b) {a,b},
 #else
-#  define IF_LISTEN(a,b) 
+#  define IF_LISTEN(a,b)
 #endif
 
 #if (WITH_UDP || WITH_TCP) && WITH_LISTEN
@@ -61,43 +63,67 @@ bool xioopts_ignoregroups;
 #if WITH_IP4 || WITH_IP6
 #  define IF_IP(a,b) {a,b},
 #else
-#  define IF_IP(a,b) 
+#  define IF_IP(a,b)
 #endif
 
 #if WITH_IP6
 #  define IF_IP6(a,b) {a,b},
 #else
-#  define IF_IP6(a,b) 
+#  define IF_IP6(a,b)
 #endif
 
 #if WITH_TCP|WITH_UDP
 #  define IF_IPAPP(a,b) {a,b},
 #else
-#  define IF_IPAPP(a,b) 
+#  define IF_IPAPP(a,b)
 #endif
 
 #if WITH_TCP
 #  define IF_TCP(a,b) {a,b},
 #else
-#  define IF_TCP(a,b) 
+#  define IF_TCP(a,b)
+#endif
+
+#if WITH_UDP
+#  define IF_UDP(a,b) {a,b},
+#else
+#  define IF_UDP(a,b)
 #endif
 
 #if WITH_SCTP
 #  define IF_SCTP(a,b) {a,b},
 #else
-#  define IF_SCTP(a,b) 
+#  define IF_SCTP(a,b)
 #endif
 
-#if WITH_SOCKS4
-#  define IF_SOCKS4(a,b) {a,b},
+#if WITH_DCCP
+#  define IF_DCCP(a,b) {a,b},
 #else
-#  define IF_SOCKS4(a,b) 
+#  define IF_DCCP(a,b)
+#endif
+
+#if WITH_UDPLITE
+#  define IF_UDPLITE(a,b) {a,b},
+#else
+#  define IF_UDPLITE(a,b)
+#endif
+
+#if WITH_SOCKS4 || WITH_SOCKS4A || WITH_SOCKS5
+#  define IF_SOCKS(a,b) {a,b},
+#else
+#  define IF_SOCKS(a,b)
+#endif
+
+#if WITH_SOCKS5
+#  define IF_SOCKS5(a,b) {a,b},
+#else
+#  define IF_SOCKS5(a,b)
 #endif
 
 #if WITH_PROXY
 #  define IF_PROXY(a,b) {a,b},
 #else
-#  define IF_PROXY(a,b) 
+#  define IF_PROXY(a,b)
 #endif
 
 #if WITH_READLINE
@@ -118,6 +144,18 @@ bool xioopts_ignoregroups;
 #  define IF_OPENSSL(a,b)
 #endif
 
+#if WITH_RESOLVE
+#  define IF_RESOLVE(a,b) {a,b},
+#else
+#  define IF_RESOLVE(a,b)
+#endif
+
+#if WITH_INTERFACE
+#  define IF_INTERFACE(a,b) {a,b},
+#else
+#  define IF_INTERFACE(a,b)
+#endif
+
 #if WITH_TUN
 #  define IF_TUN(a,b) {a,b},
 #else
@@ -133,30 +171,50 @@ bool xioopts_ignoregroups;
 #if WITH_RETRY
 #  define IF_RETRY(a,b) {a,b},
 #else
-#  define IF_RETRY(a,b) 
+#  define IF_RETRY(a,b)
 #endif
 
 
-static int applyopt_offset(struct single *xfd, struct opt *opt);
+static int applyopt_offset(struct single *sfd, struct opt *opt);
+static int applyopt(struct single *sfd,	int fd,	struct opt *opt);
 
 
 /* address options - keep this array strictly alphabetically sorted for
    binary search! */
 /* NULL terminated */
 const struct optname optionnames[] = {
-#if HAVE_RESOLV_H
-	IF_IP     ("aaonly",	&opt_res_aaonly)
-#endif /* HAVE_RESOLV_H */
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H && WITH_RES_AAONLY
+	IF_RESOLVE("aaonly",		&opt_res_aaonly)
+#endif
 #ifdef TCP_ABORT_THRESHOLD  /* HP_UX */
 	IF_TCP    ("abort-threshold",	&opt_tcp_abort_threshold)
 #endif
+	IF_LISTEN ("accept-timeout",	&opt_accept_timeout)
 #ifdef SO_ACCEPTCONN /* AIX433 */
 	IF_SOCKET ("acceptconn",	&opt_so_acceptconn)
 #endif /* SO_ACCEPTCONN */
 #ifdef IP_ADD_MEMBERSHIP
 	IF_IP     ("add-membership",	&opt_ip_add_membership)
 #endif
-	IF_TUN    ("allmulti",	&opt_iff_allmulti)
+#if defined(HAVE_STRUCT_IP_MREQ_SOURCE) && defined(IP_ADD_SOURCE_MEMBERSHIP)
+	IF_IP     ("add-source-membership",	&opt_ip_add_source_membership)
+#endif
+#if defined(AI_ADDRCONFIG)
+	IF_IP	  ("addrconfig", 		&opt_ai_addrconfig)
+#endif
+#if defined(AI_ADDRCONFIG)
+	IF_IP	  ("ai-addrconfig", 		&opt_ai_addrconfig)
+#endif
+#if defined(AI_ALL)
+	IF_IP	  ("ai-all", 			&opt_ai_all)
+#endif
+#if defined(AI_PASSIVE	)
+	IF_IP	  ("ai-passive", 		&opt_ai_passive)
+#endif
+#if defined(AI_V4MAPPED)
+	IF_IP	  ("ai-v4mapped", 		&opt_ai_v4mapped)
+#endif
+	IF_INTERFACE("allmulti",	&opt_iff_allmulti)
 #if WITH_LIBWRAP && defined(HAVE_HOSTS_ALLOW_TABLE)
 	IF_IPAPP  ("allow-table",	&opt_tcpwrap_hosts_allow_table)
 #endif
@@ -174,7 +232,9 @@ const struct optname optionnames[] = {
 #ifdef IPV6_AUTHHDR
 	IF_IP6    ("authhdr",	&opt_ipv6_authhdr)
 #endif
-	IF_TUN    ("automedia",	&opt_iff_automedia)
+#ifdef IFF_AUTOMEDIA
+	IF_INTERFACE("automedia",	&opt_iff_automedia)
+#endif
 #ifdef CBAUD
 	IF_TERMIOS("b0",	&opt_b0)
 #ifdef B1000000
@@ -253,6 +313,7 @@ const struct optname optionnames[] = {
 	IF_OPEN   ("binary",		&opt_o_binary)
 #endif
 	IF_SOCKET ("bind",	&opt_bind)
+	IF_UNIX   ("bind-tempname",	&xioopt_unix_bind_tempname)
 #ifdef SO_BINDTODEVICE
 	IF_SOCKET ("bindtodevice",	&opt_so_bindtodevice)
 #endif
@@ -275,9 +336,17 @@ const struct optname optionnames[] = {
 	IF_ANY    ("bytes",     &opt_readbytes)
 	IF_OPENSSL("cafile",	&opt_openssl_cafile)
 	IF_OPENSSL("capath",	&opt_openssl_capath)
+#if defined(SOL_DCCP) && defined(DCCP_SOCKOPT_QPOLICY_ID)
+	IF_DCCP   ("ccid",	&xioopt_dccp_set_ccid)
+#endif
+	IF_ANY	  ("cd", 		&opt_chdir)
 	IF_OPENSSL("cert",	&opt_openssl_certificate)
 	IF_OPENSSL("certificate",	&opt_openssl_certificate)
 	IF_TERMIOS("cfmakeraw",		&opt_termios_cfmakeraw)
+	IF_ANY	  ("chdir", 		&opt_chdir)
+#if WITH_LISTEN
+	IF_ANY    ("children-shutup",	&opt_children_shutup)
+#endif
 	IF_ANY    ("chroot",	&opt_chroot)
 	IF_ANY    ("chroot-early",	&opt_chroot_early)
 	/*IF_TERMIOS("cibaud",	&opt_cibaud)*/
@@ -289,12 +358,12 @@ const struct optname optionnames[] = {
 #endif /* SO_CKSUMRECV */
 	/*IF_NAMED  ("cleanup",	&opt_cleanup)*/
 	IF_TERMIOS("clocal",	&opt_clocal)
-	IF_ANY    ("cloexec",	&opt_cloexec)
+	IF_ANY    ("cloexec",		&opt_cloexec)
 	IF_ANY    ("close",	&opt_end_close)
 	IF_OPENSSL("cn",		&opt_openssl_commonname)
 	IF_OPENSSL("commonname",	&opt_openssl_commonname)
-#if WITH_EXT2 && defined(EXT2_COMPR_FL)
-	IF_ANY    ("compr",	&opt_ext2_compr)
+#if WITH_FS && defined(FS_COMPR_FL)
+	IF_ANY    ("compr",	&opt_fs_compr)
 #endif
 #if OPENSSL_VERSION_NUMBER >= 0x00908000L && !defined(OPENSSL_NO_COMP)
 	IF_OPENSSL("compress",	&opt_openssl_compress)
@@ -327,8 +396,8 @@ const struct optname optionnames[] = {
 #  endif
 #endif /* defined(CRDLY) */
 	IF_TERMIOS("cread",	&opt_cread)
-	IF_OPEN   ("creat",	&opt_o_create)
-	IF_OPEN   ("create",	&opt_o_create)
+	IF_OPEN   ("creat",	&opt_o_creat)
+	IF_OPEN   ("create",	&opt_o_creat)
 	IF_ANY    ("crlf",      &opt_crnl)
 	IF_ANY    ("crnl",      &opt_crnl)
 	IF_TERMIOS("crterase",	&opt_echoe)
@@ -347,16 +416,19 @@ const struct optname optionnames[] = {
 	IF_TERMIOS("ctlecho",	&opt_echoctl)
 	IF_TERMIOS("ctty",	&opt_tiocsctty)
 	IF_EXEC   ("dash",	&opt_dash)
+#if defined(SOL_DCCP) && defined(DCCP_SOCKOPT_QPOLICY_ID)
+	IF_DCCP   ("dccp-set-ccid",	&xioopt_dccp_set_ccid)
+#endif
 	IF_SOCKET ("debug",	&opt_so_debug)
-	/*IF_IP     ("debug",	&opt_res_debug)*/
+	/*IF_RESOLVE("debug",	&opt_res_debug)*/
 #ifdef O_DEFER
 	IF_OPEN   ("defer",	&opt_o_defer)
 #endif
 #ifdef TCP_DEFER_ACCEPT	/* Linux 2.4.0 */
 	IF_TCP    ("defer-accept",	&opt_tcp_defer_accept)
 #endif
-#if HAVE_RESOLV_H
-	IF_IP     ("defnames",	&opt_res_defnames)
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H
+	IF_RESOLVE("defnames",		&opt_res_defnames)
 #endif /* HAVE_RESOLV_H */
 #ifdef O_DELAY
 	IF_OPEN   ("delay",	&opt_o_delay)
@@ -382,14 +454,17 @@ const struct optname optionnames[] = {
 #ifdef O_DIRECTORY
 	IF_OPEN   ("directory",	&opt_o_directory)
 #endif
-#if WITH_EXT2 && defined(EXT2_DIRSYNC_FL)
-	IF_ANY    ("dirsync",	&opt_ext2_dirsync)
+#if WITH_FS && defined(FS_DIRSYNC_FL)
+	IF_ANY    ("dirsync",	&opt_fs_dirsync)
 #endif
 #ifdef VDISCARD
 	IF_TERMIOS("discard",	&opt_vdiscard)
 #endif
-#if HAVE_RESOLV_H
-	IF_IP     ("dnsrch",	&opt_res_dnsrch)
+#if (WITH_IP4 || WITH_IP6) && WITH_RESOLVE && HAVE_RESOLV_H && HAVE_RES_NSADDR_LIST
+	IF_IP     ("dns",		&opt_res_nsaddr)
+#endif
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H
+	IF_RESOLVE("dnsrch",		&opt_res_dnsrch)
 #endif /* HAVE_RESOLV_H */
 #ifdef SO_DONTLINGER
 	IF_SOCKET ("dontlinger",	&opt_so_dontlinger)
@@ -422,77 +497,77 @@ const struct optname optionnames[] = {
 	IF_SOCKET ("error",	&opt_so_error)
 	IF_ANY    ("escape",	&opt_escape)
 	IF_OPEN   ("excl",	&opt_o_excl)
-#if WITH_EXT2 && defined(EXT2_APPEND_FL)
-	IF_ANY    ("ext2-append",	&opt_ext2_append)
+#if WITH_FS && defined(FS_APPEND_FL)
+	IF_ANY    ("ext2-append",	&opt_fs_append)
 #endif
-#if WITH_EXT2 && defined(EXT2_COMPR_FL)
-	IF_ANY    ("ext2-compr",	&opt_ext2_compr)
+#if WITH_FS && defined(FS_COMPR_FL)
+	IF_ANY    ("ext2-compr",	&opt_fs_compr)
 #endif
-#if WITH_EXT2 && defined(EXT2_DIRSYNC_FL)
-	IF_ANY    ("ext2-dirsync",	&opt_ext2_dirsync)
+#if WITH_FS && defined(FS_DIRSYNC_FL)
+	IF_ANY    ("ext2-dirsync",	&opt_fs_dirsync)
 #endif
-#if WITH_EXT2 && defined(EXT2_IMMUTABLE_FL)
-	IF_ANY    ("ext2-immutable",	&opt_ext2_immutable)
+#if WITH_FS && defined(FS_IMMUTABLE_FL)
+	IF_ANY    ("ext2-immutable",	&opt_fs_immutable)
 #endif
-#if WITH_EXT2 && defined(EXT2_JOURNAL_DATA_FL)
-	IF_ANY    ("ext2-journal-data",	&opt_ext2_journal_data)
+#if WITH_FS && defined(FS_JOURNAL_DATA_FL)
+	IF_ANY    ("ext2-journal-data",	&opt_fs_journal_data)
 #endif
-#if WITH_EXT2 && defined(EXT2_NOATIME_FL)
-	IF_ANY    ("ext2-noatime",	&opt_ext2_noatime)
+#if WITH_FS && defined(FS_NOATIME_FL)
+	IF_ANY    ("ext2-noatime",	&opt_fs_noatime)
 #endif
-#if WITH_EXT2 && defined(EXT2_NODUMP_FL)
-	IF_ANY    ("ext2-nodump",	&opt_ext2_nodump)
+#if WITH_FS && defined(FS_NODUMP_FL)
+	IF_ANY    ("ext2-nodump",	&opt_fs_nodump)
 #endif
-#if WITH_EXT2 && defined(EXT2_NOTAIL_FL)
-	IF_ANY    ("ext2-notail",	&opt_ext2_notail)
+#if WITH_FS && defined(FS_NOTAIL_FL)
+	IF_ANY    ("ext2-notail",	&opt_fs_notail)
 #endif
-#if WITH_EXT2 && defined(EXT2_SECRM_FL)
-	IF_ANY    ("ext2-secrm",	&opt_ext2_secrm)
+#if WITH_FS && defined(FS_SECRM_FL)
+	IF_ANY    ("ext2-secrm",	&opt_fs_secrm)
 #endif
-#if WITH_EXT2 && defined(EXT2_SYNC_FL)
-	IF_ANY    ("ext2-sync",		&opt_ext2_sync)
+#if WITH_FS && defined(FS_SYNC_FL)
+	IF_ANY    ("ext2-sync",		&opt_fs_sync)
 #endif
-#if WITH_EXT2 && defined(EXT2_TOPDIR_FL)
-	IF_ANY    ("ext2-topdir",	&opt_ext2_topdir)
+#if WITH_FS && defined(FS_TOPDIR_FL)
+	IF_ANY    ("ext2-topdir",	&opt_fs_topdir)
 #endif
-#if WITH_EXT2 && defined(EXT2_UNRM_FL)
-	IF_ANY    ("ext2-unrm",		&opt_ext2_unrm)
+#if WITH_FS && defined(FS_UNRM_FL)
+	IF_ANY    ("ext2-unrm",		&opt_fs_unrm)
 #endif
-#if WITH_EXT2 && defined(EXT2_APPEND_FL)
-	IF_ANY    ("ext3-append",	&opt_ext2_append)
+#if WITH_FS && defined(FS_APPEND_FL)
+	IF_ANY    ("ext3-append",	&opt_fs_append)
 #endif
-#if WITH_EXT2 && defined(EXT2_COMPR_FL)
-	IF_ANY    ("ext3-compr",	&opt_ext2_compr)
+#if WITH_FS && defined(FS_COMPR_FL)
+	IF_ANY    ("ext3-compr",	&opt_fs_compr)
 #endif
-#if WITH_EXT2 && defined(EXT2_DIRSYNC_FL)
-	IF_ANY    ("ext3-dirsync",	&opt_ext2_dirsync)
+#if WITH_FS && defined(FS_DIRSYNC_FL)
+	IF_ANY    ("ext3-dirsync",	&opt_fs_dirsync)
 #endif
-#if WITH_EXT2 && defined(EXT2_IMMUTABLE_FL)
-	IF_ANY    ("ext3-immutable",	&opt_ext2_immutable)
+#if WITH_FS && defined(FS_IMMUTABLE_FL)
+	IF_ANY    ("ext3-immutable",	&opt_fs_immutable)
 #endif
-#if WITH_EXT2 && defined(EXT2_JOURNAL_DATA_FL)
-	IF_ANY    ("ext3-journal-data",	&opt_ext2_journal_data)
+#if WITH_FS && defined(FS_JOURNAL_DATA_FL)
+	IF_ANY    ("ext3-journal-data",	&opt_fs_journal_data)
 #endif
-#if WITH_EXT2 && defined(EXT2_NOATIME_FL)
-	IF_ANY    ("ext3-noatime",	&opt_ext2_noatime)
+#if WITH_FS && defined(FS_NOATIME_FL)
+	IF_ANY    ("ext3-noatime",	&opt_fs_noatime)
 #endif
-#if WITH_EXT2 && defined(EXT2_NODUMP_FL)
-	IF_ANY    ("ext3-nodump",	&opt_ext2_nodump)
+#if WITH_FS && defined(FS_NODUMP_FL)
+	IF_ANY    ("ext3-nodump",	&opt_fs_nodump)
 #endif
-#if WITH_EXT2 && defined(EXT2_NOTAIL_FL)
-	IF_ANY    ("ext3-notail",	&opt_ext2_notail)
+#if WITH_FS && defined(FS_NOTAIL_FL)
+	IF_ANY    ("ext3-notail",	&opt_fs_notail)
 #endif
-#if WITH_EXT2 && defined(EXT2_SECRM_FL)
-	IF_ANY    ("ext3-secrm",	&opt_ext2_secrm)
+#if WITH_FS && defined(FS_SECRM_FL)
+	IF_ANY    ("ext3-secrm",	&opt_fs_secrm)
 #endif
-#if WITH_EXT2 && defined(EXT2_SYNC_FL)
-	IF_ANY    ("ext3-sync",		&opt_ext2_sync)
+#if WITH_FS && defined(FS_SYNC_FL)
+	IF_ANY    ("ext3-sync",		&opt_fs_sync)
 #endif
-#if WITH_EXT2 && defined(EXT2_TOPDIR_FL)
-	IF_ANY    ("ext3-topdir",	&opt_ext2_topdir)
+#if WITH_FS && defined(FS_TOPDIR_FL)
+	IF_ANY    ("ext3-topdir",	&opt_fs_topdir)
 #endif
-#if WITH_EXT2 && defined(EXT2_UNRM_FL)
-	IF_ANY    ("ext3-unrm",		&opt_ext2_unrm)
+#if WITH_FS && defined(FS_UNRM_FL)
+	IF_ANY    ("ext3-unrm",		&opt_fs_unrm)
 #endif
 	IF_ANY 	  ("f-setlk",	&opt_f_setlk_wr)
 	IF_ANY 	  ("f-setlk-rd",	&opt_f_setlk_rd)
@@ -500,6 +575,9 @@ const struct optname optionnames[] = {
 	IF_ANY 	  ("f-setlkw",	&opt_f_setlkw_wr)
 	IF_ANY 	  ("f-setlkw-rd",	&opt_f_setlkw_rd)
 	IF_ANY 	  ("f-setlkw-wr",	&opt_f_setlkw_wr)
+#if WITH_PIPE && defined(F_SETPIPE_SZ)
+	IF_ANY    ("f-setpipe-sz",	&opt_f_setpipe_sz)
+#endif
 	IF_EXEC   ("fdin",	&opt_fdin)
 	IF_EXEC   ("fdout",	&opt_fdout)
 #ifdef FFDLY
@@ -534,6 +612,42 @@ const struct optname optionnames[] = {
 #ifdef IP_FREEBIND
 	IF_IP     ("freebind",	&opt_ip_freebind)
 #endif
+#if WITH_FS && defined(FS_APPEND_FL)
+	IF_ANY    ("fs-append",	&opt_fs_append)
+#endif
+#if WITH_FS && defined(FS_COMPR_FL)
+	IF_ANY    ("fs-compr",	&opt_fs_compr)
+#endif
+#if WITH_FS && defined(FS_DIRSYNC_FL)
+	IF_ANY    ("fs-dirsync",	&opt_fs_dirsync)
+#endif
+#if WITH_FS && defined(FS_IMMUTABLE_FL)
+	IF_ANY    ("fs-immutable",	&opt_fs_immutable)
+#endif
+#if WITH_FS && defined(FS_JOURNAL_DATA_FL)
+	IF_ANY    ("fs-journal-data",	&opt_fs_journal_data)
+#endif
+#if WITH_FS && defined(FS_NOATIME_FL)
+	IF_ANY    ("fs-noatime",	&opt_fs_noatime)
+#endif
+#if WITH_FS && defined(FS_NODUMP_FL)
+	IF_ANY    ("fs-nodump",	&opt_fs_nodump)
+#endif
+#if WITH_FS && defined(FS_NOTAIL_FL)
+	IF_ANY    ("fs-notail",	&opt_fs_notail)
+#endif
+#if WITH_FS && defined(FS_SECRM_FL)
+	IF_ANY    ("fs-secrm",	&opt_fs_secrm)
+#endif
+#if WITH_FS && defined(FS_SYNC_FL)
+	IF_ANY    ("fs-sync",		&opt_fs_sync)
+#endif
+#if WITH_FS && defined(FS_TOPDIR_FL)
+	IF_ANY    ("fs-topdir",	&opt_fs_topdir)
+#endif
+#if WITH_FS && defined(FS_UNRM_FL)
+	IF_ANY    ("fs-unrm",		&opt_fs_unrm)
+#endif
 #if HAVE_FTRUNCATE64
 	IF_ANY    ("ftruncate",	&opt_ftruncate64)
 #else
@@ -566,6 +680,7 @@ const struct optname optionnames[] = {
 #if WITH_LIBWRAP && defined(HAVE_HOSTS_DENY_TABLE)
 	IF_IPAPP  ("hosts-deny",	&opt_tcpwrap_hosts_deny_table)
 #endif
+	IF_PROXY  ("http-version",	&opt_http_version)
 	IF_TERMIOS("hup",	&opt_hupcl)
 	IF_TERMIOS("hupcl",	&opt_hupcl)
 #ifdef I_POP
@@ -580,23 +695,34 @@ const struct optname optionnames[] = {
 #ifdef SO_BINDTODEVICE
 	IF_SOCKET ("if",	&opt_so_bindtodevice)
 #endif
-	IF_TUN    ("iff-allmulti",	&opt_iff_allmulti)
-	IF_TUN    ("iff-automedia",	&opt_iff_automedia)
-	IF_TUN    ("iff-broadcast",	&opt_iff_broadcast)
-	IF_TUN    ("iff-debug",	&opt_iff_debug)
-	/*IF_TUN    ("iff-dynamic",	&opt_iff_dynamic)*/
-	IF_TUN    ("iff-loopback",	&opt_iff_loopback)
-	IF_TUN    ("iff-master",	&opt_iff_master)
-	IF_TUN    ("iff-multicast",	&opt_iff_multicast)
+#if HAVE_LINUX_RTNETLINK_H
+	IF_INTERFACE("if-mtu", 		&opt_interface_mtu)
+#endif
+	IF_INTERFACE("iff-allmulti",	&opt_iff_allmulti)
+#ifdef IFF_AUTOMEDIA
+	IF_INTERFACE("iff-automedia",	&opt_iff_automedia)
+#endif
+	IF_INTERFACE("iff-broadcast",	&opt_iff_broadcast)
+	IF_INTERFACE("iff-debug",	&opt_iff_debug)
+	/*IF_INTERFACE("iff-dynamic",	&opt_iff_dynamic)*/
+	IF_INTERFACE("iff-loopback",	&opt_iff_loopback)
+#ifdef IFF_MASTER
+	IF_INTERFACE("iff-master",	&opt_iff_master)
+#endif
+	IF_INTERFACE("iff-multicast",	&opt_iff_multicast)
 	IF_TUN    ("iff-no-pi",	&opt_iff_no_pi)
-	IF_TUN    ("iff-noarp",	&opt_iff_noarp)
-	IF_TUN    ("iff-notrailers",	&opt_iff_notrailers)
-	IF_TUN    ("iff-pointopoint",	&opt_iff_pointopoint)
-	IF_TUN    ("iff-portsel",	&opt_iff_portsel)
-	IF_TUN    ("iff-promisc",	&opt_iff_promisc)
-	IF_TUN    ("iff-running",	&opt_iff_running)
-	IF_TUN    ("iff-slave",	&opt_iff_slave)
-	IF_TUN    ("iff-up",	&opt_iff_up)
+	IF_INTERFACE("iff-noarp",	&opt_iff_noarp)
+	IF_INTERFACE("iff-notrailers",	&opt_iff_notrailers)
+	IF_INTERFACE("iff-pointopoint",	&opt_iff_pointopoint)
+#ifdef IFF_PORTSEL
+	IF_INTERFACE("iff-portsel",	&opt_iff_portsel)
+#endif
+	IF_INTERFACE("iff-promisc",	&opt_iff_promisc)
+	IF_INTERFACE("iff-running",	&opt_iff_running)
+#ifdef IFF_SLAVE
+	IF_INTERFACE("iff-slave",	&opt_iff_slave)
+#endif
+	IF_INTERFACE("iff-up",	&opt_iff_up)
 	IF_TERMIOS("ignbrk",	&opt_ignbrk)
 	IF_TERMIOS("igncr",	&opt_igncr)
   /* you might need to terminate socat manually if you use this option: */
@@ -604,12 +730,12 @@ const struct optname optionnames[] = {
 	IF_ANY    ("ignoreeof",	&opt_ignoreeof)
 	IF_ANY    ("ignoreof",	&opt_ignoreeof)
 	IF_TERMIOS("ignpar",	&opt_ignpar)
-#if HAVE_RESOLV_H
-	IF_IP     ("igntc",	&opt_res_igntc)
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H
+	IF_RESOLVE("igntc",		&opt_res_igntc)
 #endif /* HAVE_RESOLV_H */
 	IF_TERMIOS("imaxbel",	&opt_imaxbel)
-#if WITH_EXT2 && defined(EXT2_IMMUTABLE_FL)
-	IF_ANY    ("immutable",	&opt_ext2_immutable)
+#if WITH_FS && defined(FS_IMMUTABLE_FL)
+	IF_ANY    ("immutable",	&opt_fs_immutable)
 #endif
 #ifdef TCP_INFO	/* Linux 2.4.0 */
 	IF_TCP    ("info",	&opt_tcp_info)
@@ -618,6 +744,9 @@ const struct optname optionnames[] = {
 	IF_TERMIOS("inpck",	&opt_inpck)
 #ifdef SO_BINDTODEVICE
 	IF_SOCKET ("interface",	&opt_so_bindtodevice)
+#endif
+#if HAVE_LINUX_RTNETLINK_H
+	IF_INTERFACE("interface-mtu", 	&opt_interface_mtu)
 #endif
 	IF_RETRY  ("interval",	&opt_intervall)
 	IF_RETRY  ("intervall",	&opt_intervall)
@@ -630,6 +759,9 @@ const struct optname optionnames[] = {
 	IF_ANY    ("ioctl-void",	&opt_ioctl_void)
 #ifdef IP_ADD_MEMBERSHIP
 	IF_IP     ("ip-add-membership",	&opt_ip_add_membership)
+#endif
+#if defined(HAVE_STRUCT_IP_MREQ_SOURCE) && defined(IP_ADD_SOURCE_MEMBERSHIP)
+	IF_IP     ("ip-add-source-membership",	&opt_ip_add_source_membership)
 #endif
 #ifdef IP_FREEBIND
 	IF_IP     ("ip-freebind",	&opt_ip_freebind)
@@ -683,6 +815,9 @@ const struct optname optionnames[] = {
 	IF_IP     ("ip-router-alert",	&opt_ip_router_alert)
 #endif
 	IF_IP     ("ip-tos",	&opt_ip_tos)
+#ifdef IP_TRANSPARENT
+	IF_IP     ("ip-transparent",    &opt_ip_transparent)
+#endif
 	IF_IP     ("ip-ttl",	&opt_ip_ttl)
 #ifdef IP_FREEBIND
 	IF_IP     ("ipfreebind",	&opt_ip_freebind)
@@ -733,6 +868,9 @@ const struct optname optionnames[] = {
 #ifdef IPV6_JOIN_GROUP
 	IF_IP6    ("ipv6-add-membership",	&opt_ipv6_join_group)
 #endif
+#ifdef MCAST_JOIN_SOURCE_GROUP
+	IF_IP6    ("ipv6-add-source-membership",	&opt_ipv6_join_source_group)
+#endif
 #ifdef IPV6_AUTHHDR
 	IF_IP6    ("ipv6-authhdr",	&opt_ipv6_authhdr)
 #endif
@@ -750,6 +888,18 @@ const struct optname optionnames[] = {
 #endif
 #ifdef IPV6_JOIN_GROUP
 	IF_IP6    ("ipv6-join-group",	&opt_ipv6_join_group)
+#endif
+#ifdef MCAST_JOIN_SOURCE_GROUP
+	IF_IP6    ("ipv6-join-source-group",	&opt_ipv6_join_source_group)
+#endif
+#ifdef IPV6_MULTICAST_LOOP
+	IF_IP6    ("ipv6-mcloop",		&opt_ipv6_multicast_loop)
+#endif
+#ifdef IPV6_MTU_DISCOVER
+	IF_IP     ("ipv6-mtu-discover",	&opt_ipv6_mtu_discover)
+#endif
+#ifdef IPV6_MULTICAST_LOOP
+	IF_IP6    ("ipv6-multicast-loop",	&opt_ipv6_multicast_loop)
 #endif
 #ifdef IPV6_PKTINFO
 	IF_IP6    ("ipv6-pktinfo",	&opt_ipv6_pktinfo)
@@ -790,7 +940,7 @@ const struct optname optionnames[] = {
 	IF_IP6    ("ipv6only",	&opt_ipv6_v6only)
 #endif
 	IF_TERMIOS("isig",	&opt_isig)
-#if defined(HAVE_TERMIOS_ISPEED) && defined(ISPEED_OFFSET) && (ISPEED_OFFSET != -1)
+#if HAVE_TERMIOS_ISPEED
 	IF_TERMIOS("ispeed",	&opt_ispeed)
 #endif
 	IF_TERMIOS("istrip",	&opt_istrip)
@@ -803,9 +953,12 @@ const struct optname optionnames[] = {
 #ifdef IPV6_JOIN_GROUP
 	IF_IP6    ("join-group",	&opt_ipv6_join_group)
 #endif
-#if WITH_EXT2 && defined(EXT2_JOURNAL_DATA_FL)
-	IF_ANY    ("journal",		&opt_ext2_journal_data)
-	IF_ANY    ("journal-data",	&opt_ext2_journal_data)
+#ifdef MCAST_JOIN_SOURCE_GROUP
+	IF_IP6    ("join-source-group",	&opt_ipv6_join_source_group)
+#endif
+#if WITH_FS && defined(FS_JOURNAL_DATA_FL)
+	IF_ANY    ("journal",		&opt_fs_journal_data)
+	IF_ANY    ("journal-data",	&opt_fs_journal_data)
 #endif
 	IF_SOCKET ("keepalive",	&opt_so_keepalive)
 #ifdef TCP_KEEPCNT	/* Linux 2.4.0 */
@@ -836,6 +989,7 @@ const struct optname optionnames[] = {
 	IF_TCP    ("linger2",	&opt_tcp_linger2)
 #endif
 	IF_PTY    ("link",	&opt_symbolic_link)
+	IF_LISTEN ("listen-timeout",	&opt_accept_timeout)
 	IF_TERMIOS("lnext",	&opt_vlnext)
 #if defined(F_SETLKW)
 	IF_ANY    ("lock",	&opt_f_setlkw_wr)	/* POSIX, first choice */
@@ -849,7 +1003,7 @@ const struct optname optionnames[] = {
 	IF_ANY    ("lockw",	&opt_flock_ex_nb)	/* BSD, fallback */
 #endif
 	IF_EXEC   ("login",	&opt_dash)
-	IF_TUN    ("loopback",	&opt_iff_loopback)
+	IF_INTERFACE("loopback",	&opt_iff_loopback)
 	IF_IPAPP  ("lowport",	&opt_lowport)
 #if HAVE_LSEEK64
 	IF_ANY    ("lseek",	&opt_lseek64_set)
@@ -866,22 +1020,50 @@ const struct optname optionnames[] = {
 	IF_ANY    ("lseek64-end",	&opt_lseek64_end)
 	IF_ANY    ("lseek64-set",	&opt_lseek64_set)
 #endif
-	IF_TUN    ("master",	&opt_iff_master)
+#ifdef IFF_MASTER
+	IF_INTERFACE("master",	&opt_iff_master)
+#endif
 	IF_LISTEN ("max-children",	&opt_max_children)
+#if HAVE_SSL_set_max_proto_version || defined(SSL_set_max_proto_version)
+	IF_OPENSSL("max-proto-version",	&opt_openssl_max_proto_version)
+	IF_OPENSSL("max-version",	&opt_openssl_max_proto_version)
+#endif
 	IF_LISTEN ("maxchildren",	&opt_max_children)
+#if HAVE_SSL_CTX_set_tlsext_max_fragment_length || defined(SSL_CTX_set_tlsext_max_fragment_length)
+	IF_OPENSSL("maxfraglen",	&opt_openssl_maxfraglen)
+#endif
 #ifdef TCP_MAXSEG
 	IF_TCP    ("maxseg",	&opt_tcp_maxseg)
 	IF_TCP    ("maxseg-late",	&opt_tcp_maxseg_late)
 #endif
+#if HAVE_SSL_CTX_set_max_send_fragment || defined(SSL_CTX_set_max_send_fragment)
+	IF_OPENSSL("maxsendfrag",	&opt_openssl_maxsendfrag)
+#endif
 #ifdef TCP_MD5SUM
 	IF_TCP    ("md5sig",	&opt_tcp_md5sig)
+#endif
+	IF_IP     ("mcloop",		&opt_ip_multicast_loop)
+#ifdef IPV6_MULTICAST_LOOP
+	IF_IP6    ("mcloop6",		&opt_ipv6_multicast_loop)
 #endif
 #ifdef IP_ADD_MEMBERSHIP
 	IF_IP     ("membership",	&opt_ip_add_membership)
 #endif
+#if WITH_OPENSSL_METHOD
 	IF_OPENSSL("method",	&opt_openssl_method)
+#endif
 	IF_TERMIOS("min",	&opt_vmin)
+#if HAVE_SSL_set_min_proto_version || defined(SSL_set_min_proto_version)
+	IF_OPENSSL("min-proto-version",	&opt_openssl_min_proto_version)
+	IF_OPENSSL("min-version",	&opt_openssl_min_proto_version)
+#endif
 	IF_ANY    ("mode",	&opt_perm)
+#if WITH_POSIXMQ
+	IF_ANY	  ("mq-flush",		&opt_posixmq_flush)
+	IF_ANY	  ("mq-maxmsg",		&opt_posixmq_maxmsg)
+	IF_ANY	  ("mq-msgsize", 	&opt_posixmq_msgsize)
+	IF_ANY	  ("mq-prio",		&opt_posixmq_priority)
+#endif
 #ifdef TCP_MAXSEG
 	IF_TCP    ("mss",	&opt_tcp_maxseg)
 	IF_TCP    ("mss-late",	&opt_tcp_maxseg_late)
@@ -892,16 +1074,25 @@ const struct optname optionnames[] = {
 #ifdef IP_MTU_DISCOVER
 	IF_IP     ("mtudiscover",	&opt_ip_mtu_discover)
 #endif
-	IF_TUN    ("multicast",	&opt_iff_multicast)
+#ifdef IPV6_MTU_DISCOVER
+	IF_IP     ("mtudiscover6",	&opt_ipv6_mtu_discover)
+#endif
+	IF_INTERFACE("multicast",	&opt_iff_multicast)
 	IF_IP     ("multicast-if",	&opt_ip_multicast_if)
 	IF_IP     ("multicast-loop",	&opt_ip_multicast_loop)
 	IF_IP     ("multicast-ttl",	&opt_ip_multicast_ttl)
 	IF_IP     ("multicastloop",	&opt_ip_multicast_loop)
 	IF_IP     ("multicastttl",	&opt_ip_multicast_ttl)
+#if (WITH_IP4 || WITH_IP6) && WITH_RESOLVE && HAVE_RESOLV_H && HAVE_RES_NSADDR_LIST
+	IF_IP     ("nameserver",	&opt_res_nsaddr)
+#endif
 #if defined(O_NDELAY) && (!defined(O_NONBLOCK) || O_NDELAY != O_NONBLOCK)
 	IF_ANY    ("ndelay",	&opt_o_ndelay)
 #else
 	IF_ANY    ("ndelay",	&opt_nonblock)
+#endif
+#if WITH_NAMESPACES
+	IF_ANY    ("netns",	&opt_set_netns)
 #endif
 	IF_NAMED  ("new",	&opt_unlink_early)
 #ifdef NLDLY
@@ -917,7 +1108,10 @@ const struct optname optionnames[] = {
 	IF_SOCKET ("no-check",	&opt_so_no_check)
 #endif
 	IF_TUN    ("no-pi",	&opt_iff_no_pi)
-	IF_TUN    ("noarp",	&opt_iff_noarp)
+#if defined(HAVE_SSL_set_tlsext_host_name) || defined(SSL_set_tlsext_host_name)
+	IF_OPENSSL("no-sni",	&opt_openssl_no_sni)
+#endif
+	IF_INTERFACE("noarp",	&opt_iff_noarp)
 #ifdef O_NOATIME
 	IF_OPEN   ("noatime",	&opt_o_noatime)
 #endif
@@ -928,8 +1122,8 @@ const struct optname optionnames[] = {
 #ifdef TCP_NODELAY
 	IF_TCP    ("nodelay",	&opt_tcp_nodelay)
 #endif
-#if WITH_EXT2 && defined(EXT2_NODUMP_FL)
-	IF_ANY    ("nodump",	&opt_ext2_nodump)
+#if WITH_FS && defined(FS_NODUMP_FL)
+	IF_ANY    ("nodump",	&opt_fs_nodump)
 #endif
 #if HAVE_REGEX_H
 	IF_READLINE("noecho",	&opt_noecho)
@@ -938,7 +1132,7 @@ const struct optname optionnames[] = {
 #ifdef O_NOFOLLOW
 	IF_OPEN   ("nofollow",	&opt_o_nofollow)
 #endif
-	IF_EXEC   ("nofork",	&opt_nofork) 
+	IF_EXEC   ("nofork",	&opt_nofork)
 #ifdef O_NOINHERIT
 	IF_ANY    ("noinherit",		&opt_o_noinherit)
 #endif
@@ -953,7 +1147,13 @@ const struct optname optionnames[] = {
 #ifdef SO_NOREUSEADDR	/* AIX 4.3.3 */
 	IF_SOCKET ("noreuseaddr",	&opt_so_noreuseaddr)
 #endif /* SO_NOREUSEADDR */
-	IF_TUN    ("notrailers",	&opt_iff_notrailers)
+#if defined(HAVE_SSL_set_tlsext_host_name) || defined(SSL_set_tlsext_host_name)
+	IF_OPENSSL("nosni",		&opt_openssl_no_sni)
+#endif
+	IF_INTERFACE("notrailers",	&opt_iff_notrailers)
+#if (WITH_IP4 || WITH_IP6) && WITH_RESOLVE && HAVE_RESOLV_H && HAVE_RES_NSADDR_LIST
+	IF_IP     ("nsaddr",		&opt_res_nsaddr)
+#endif
 #ifdef O_NSHARE
 	IF_OPEN   ("nshare",	&opt_o_nshare)
 #endif
@@ -965,8 +1165,8 @@ const struct optname optionnames[] = {
 #ifdef O_BINARY
 	IF_OPEN   ("o-binary",		&opt_o_binary)
 #endif
-	IF_OPEN   ("o-creat",	&opt_o_create)
-	IF_OPEN   ("o-create",	&opt_o_create)
+	IF_OPEN   ("o-creat",	&opt_o_creat)
+	IF_OPEN   ("o-create",	&opt_o_creat)
 #ifdef O_DEFER
 	IF_OPEN   ("o-defer",	&opt_o_defer)
 #endif
@@ -1024,7 +1224,8 @@ const struct optname optionnames[] = {
 #endif
 	IF_OPEN   ("o-trunc",	&opt_o_trunc)
 	IF_OPEN   ("o-wronly",	&opt_o_wronly)
-	IF_OPEN   ("o_create",	&opt_o_create)
+	IF_OPEN   ("o_creat",	&opt_o_creat)
+	IF_OPEN   ("o_create",	&opt_o_creat)
 #ifdef O_DEFER
 	IF_OPEN   ("o_defer",	&opt_o_defer)
 #endif
@@ -1109,11 +1310,31 @@ const struct optname optionnames[] = {
 	IF_OPENSSL("openssl-fips",	&opt_openssl_fips)
 #endif
 	IF_OPENSSL("openssl-key",	&opt_openssl_key)
+#if HAVE_SSL_set_max_proto_version || defined(SSL_set_max_proto_version)
+	IF_OPENSSL("openssl-max-proto-version",	&opt_openssl_max_proto_version)
+#endif
+#if HAVE_SSL_CTX_set_tlsext_max_fragment_length || defined(SSL_CTX_set_tlsext_max_fragment_length)
+	IF_OPENSSL("openssl-maxfraglen",	&opt_openssl_maxfraglen)
+#endif
+#if HAVE_SSL_CTX_set_max_send_fragment || defined(SSL_CTX_set_max_send_fragment)
+	IF_OPENSSL("openssl-maxsendfrag",	&opt_openssl_maxsendfrag)
+#endif
+#if WITH_OPENSSL_METHOD
 	IF_OPENSSL("openssl-method",	&opt_openssl_method)
+#endif
+#if HAVE_SSL_set_min_proto_version || defined(SSL_set_min_proto_version)
+	IF_OPENSSL("openssl-min-proto-version",	&opt_openssl_min_proto_version)
+#endif
+#if defined(HAVE_SSL_set_tlsext_host_name) || defined(SSL_set_tlsext_host_name)
+	IF_OPENSSL("openssl-no-sni",	&opt_openssl_no_sni)
+#endif
 	IF_OPENSSL("openssl-pseudo",	&opt_openssl_pseudo)
+#if defined(HAVE_SSL_set_tlsext_host_name) || defined(SSL_set_tlsext_host_name)
+	IF_OPENSSL("openssl-snihost",   &opt_openssl_snihost)
+#endif
 	IF_OPENSSL("openssl-verify",	&opt_openssl_verify)
 	IF_TERMIOS("opost",	&opt_opost)
-#if defined(HAVE_TERMIOS_ISPEED) && defined(OSPEED_OFFSET) && (OSPEED_OFFSET != -1)
+#if HAVE_TERMIOS_OSPEED
 	IF_TERMIOS("ospeed",	&opt_ospeed)
 #endif
 	IF_ANY    ("owner",	&opt_user)
@@ -1122,6 +1343,9 @@ const struct optname optionnames[] = {
 	IF_TERMIOS("parodd",	&opt_parodd)
 #ifdef SO_PASSCRED
 	IF_SOCKET ("passcred",	&opt_so_passcred)
+#endif
+#if defined(AI_PASSIVE	)
+	IF_IP	  ("passive", 			&opt_ai_passive)
 #endif
 	IF_EXEC   ("path",	&opt_path)
 #ifdef TCP_PAWS	/* OSF1 */
@@ -1139,6 +1363,9 @@ const struct optname optionnames[] = {
 	IF_SOCKET ("pf",	&opt_protocol_family)
 	IF_EXEC   ("pgid",	&opt_setpgid)
 	IF_EXEC   ("pipes",	&opt_pipes)
+#if WITH_PIPE && defined(F_SETPIPE_SZ)
+	IF_ANY    ("pipesz",	&opt_f_setpipe_sz)
+#endif
 #ifdef IP_PKTINFO
 	IF_IP     ("pktinfo",	&opt_ip_pktinfo)
 #endif
@@ -1146,22 +1373,30 @@ const struct optname optionnames[] = {
 	IF_IP     ("pktoptions",	&opt_ip_pktoptions)
 	IF_IP     ("pktopts",	&opt_ip_pktoptions)
 #endif
-	IF_TUN    ("pointopoint",	&opt_iff_pointopoint)
+	IF_INTERFACE("pointopoint",	&opt_iff_pointopoint)
 #ifdef I_POP
 	IF_ANY    ("pop-all",	&opt_streams_i_pop_all)
 #endif
 	/*IF_IPAPP("port",	&opt_port)*/
-	IF_TUN    ("portsel",	&opt_iff_portsel)
-#if HAVE_RESOLV_H
-	IF_IP     ("primary",	&opt_res_primary)
-#endif /* HAVE_RESOLV_H */
+#ifdef IFF_PORTSEL
+	IF_INTERFACE("portsel",	&opt_iff_portsel)
+#endif
+#if WITH_POSIXMQ
+	IF_ANY	  ("posixmq-flush",	&opt_posixmq_flush)
+	IF_ANY	  ("posixmq-maxmsg",	&opt_posixmq_maxmsg)
+	IF_ANY	  ("posixmq-msgsize", 	&opt_posixmq_msgsize)
+	IF_ANY	  ("posixmq-priority",	&opt_posixmq_priority)
+#endif
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H && WITH_RES_PRIMARY
+	IF_RESOLVE("primary",		&opt_res_primary)
+#endif
 #ifdef SO_PRIORITY
 	IF_SOCKET ("priority",	&opt_so_priority)
 #endif
 #ifdef O_PRIV
 	IF_OPEN   ("priv",	&opt_o_priv)
 #endif
-	IF_TUN    ("promisc",	&opt_iff_promisc)
+	IF_INTERFACE("promisc",	&opt_iff_promisc)
 	IF_READLINE("prompt",	&opt_prompt)
 #ifdef SO_PROTOTYPE
 	IF_SOCKET ("protocol",	&opt_so_prototype)
@@ -1172,8 +1407,10 @@ const struct optname optionnames[] = {
 #endif
 	IF_PROXY  ("proxy-auth",	&opt_proxy_authorization)
 	IF_PROXY  ("proxy-authorization",	&opt_proxy_authorization)
+	IF_PROXY  ("proxy-authorization-file",	&opt_proxy_authorization_file)
 	IF_PROXY  ("proxy-resolve",	&opt_proxy_resolve)
 	IF_PROXY  ("proxyauth",	&opt_proxy_authorization)
+	IF_PROXY  ("proxyauthfile",	&opt_proxy_authorization_file)
 	IF_PROXY  ("proxyport",	&opt_proxyport)
 #ifdef ECHOPRT
 	IF_TERMIOS("prterase",	&opt_echoprt)
@@ -1205,11 +1442,14 @@ const struct optname optionnames[] = {
 #ifdef SO_RCVLOWAT
 	IF_SOCKET ("rcvlowat",	&opt_so_rcvlowat)
 #endif
+#ifdef SO_RCVTIMEO
+	IF_SOCKET ("rcvtimeo",		&opt_so_rcvtimeo)
+#endif
 	IF_OPEN   ("rdonly",	&opt_o_rdonly)
 	IF_OPEN   ("rdwr",	&opt_o_rdwr)
 	IF_ANY    ("readbytes", &opt_readbytes)
-#if HAVE_RESOLV_H
-	IF_IP     ("recurse",	&opt_res_recurse)
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H
+	IF_RESOLVE("recurse",		&opt_res_recurse)
 #endif /* HAVE_RESOLV_H */
 #ifdef IP_RECVDSTADDR
 	IF_IP     ("recvdstaddr",	&opt_ip_recvdstaddr)
@@ -1248,21 +1488,46 @@ const struct optname optionnames[] = {
 #ifdef VREPRINT
 	IF_TERMIOS("reprint",	&opt_vreprint)
 #endif
-#if HAVE_RESOLV_H
-	IF_IP     ("res-aaonly",	&opt_res_aaonly)
-	IF_IP     ("res-debug",	&opt_res_debug)
-	IF_IP     ("res-defnames",	&opt_res_defnames)
-	IF_IP     ("res-dnsrch",	&opt_res_dnsrch)
-	IF_IP     ("res-igntc",	&opt_res_igntc)
-	IF_IP     ("res-primary",	&opt_res_primary)
-	IF_IP     ("res-recurse",	&opt_res_recurse)
-	IF_IP     ("res-stayopen",	&opt_res_stayopen)
-	IF_IP     ("res-usevc",	&opt_res_usevc)
-#endif /* HAVE_RESOLV_H */
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H
+#  if WITH_AA_ONLY
+	IF_RESOLVE("res-aaonly",	&opt_res_aaonly)
+#  endif
+	IF_RESOLVE("res-debug",		&opt_res_debug)
+	IF_RESOLVE("res-defnames",	&opt_res_defnames)
+	IF_RESOLVE("res-dnsrch",	&opt_res_dnsrch)
+	IF_RESOLVE("res-igntc",		&opt_res_igntc)
+#  if HAVE_RES_RETRANS
+	IF_RESOLVE("res-maxretrans",	&opt_res_retrans)
+#  endif
+#  if HAVE_RES_RETRY
+	IF_RESOLVE("res-maxretry",	&opt_res_retry)
+#  endif
+#if WITH_RESOLVE && HAVE_RESOLV_H && HAVE_RES_NSADDR_LIST
+	IF_IP     ("res-nsaddr",	&opt_res_nsaddr)
+#  endif
+#  if WITH_RES_PRIMARY
+	IF_RESOLVE("res-primary",	&opt_res_primary)
+#  endif
+	IF_RESOLVE("res-recurse",	&opt_res_recurse)
+#  if HAVE_RES_RETRANS
+	IF_RESOLVE("res-retrans",	&opt_res_retrans)
+#  endif
+#  if HAVE_RES_RETRY
+	IF_RESOLVE("res-retry",		&opt_res_retry)
+#  endif
+	IF_RESOLVE("res-stayopen",	&opt_res_stayopen)
+	IF_RESOLVE("res-usevc",		&opt_res_usevc)
+#endif /* (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H */
 	IF_PROXY  ("resolv",	&opt_proxy_resolve)
 	IF_PROXY  ("resolve",	&opt_proxy_resolve)
 #ifdef IP_RETOPTS
 	IF_IP     ("retopts",	&opt_ip_retopts)
+#endif
+#if (WITH_IP4 || WITH_IP6) && HAVE_RES_RETRANS
+	IF_RESOLVE("retrans",		&opt_res_retrans)
+#endif
+#if WITH_INTERFACE && defined(PACKET_AUXDATA)
+	IF_SOCKET ("retrieve-vlan", 		&opt_retrieve_vlan)
 #endif
 	IF_RETRY  ("retry",	&opt_retry)
 	IF_SOCKET ("reuseaddr",	&opt_so_reuseaddr)
@@ -1287,7 +1552,7 @@ const struct optname optionnames[] = {
 #ifdef IPV6_RTHDR
 	IF_IP6    ("rthdr",	&opt_ipv6_rthdr)
 #endif
-	IF_TUN    ("running",	&opt_iff_running)
+	IF_INTERFACE("running",	&opt_iff_running)
 #ifdef TCP_SACK_DISABLE
 	IF_TCP    ("sack-disable",	&opt_tcp_sack_disable)
 #endif
@@ -1302,8 +1567,8 @@ const struct optname optionnames[] = {
 #ifdef SCTP_NODELAY
 	IF_SCTP   ("sctp-nodelay",	&opt_sctp_nodelay)
 #endif
-#if WITH_EXT2 && defined(EXT2_SECRM_FL)
-	IF_ANY    ("secrm",	&opt_ext2_secrm)
+#if WITH_FS && defined(FS_SECRM_FL)
+	IF_ANY    ("secrm",	&opt_fs_secrm)
 #endif
 #ifdef SO_SECURITY_AUTHENTICATION
 	IF_SOCKET ("security-authentication",	&opt_so_security_authentication)
@@ -1334,6 +1599,7 @@ const struct optname optionnames[] = {
 	IF_ANY    ("seek-end",		&opt_lseek32_end)
 	IF_ANY    ("seek-set",		&opt_lseek32_set)
 #endif
+	IF_TERMIOS("setflags",	&opt_termios_setflags)
 	IF_ANY    ("setgid",	&opt_setgid)
 	IF_ANY    ("setgid-early",	&opt_setgid_early)
 	IF_ANY 	  ("setlk",	&opt_f_setlk_wr)
@@ -1346,11 +1612,18 @@ const struct optname optionnames[] = {
 #if WITH_EXEC || WITH_SYSTEM
 	IF_EXEC   ("setsid",	&opt_setsid)
 #endif
+	IF_SOCKET ("setsockopt",	&opt_setsockopt)
 	IF_SOCKET ("setsockopt-bin",	&opt_setsockopt_bin)
+	IF_SOCKET ("setsockopt-connected",	&opt_setsockopt_connected)
 	IF_SOCKET ("setsockopt-int",	&opt_setsockopt_int)
+	IF_SOCKET ("setsockopt-listen",	&opt_setsockopt_listen)
+	IF_SOCKET ("setsockopt-socket",		&opt_setsockopt_socket)
 	IF_SOCKET ("setsockopt-string",	&opt_setsockopt_string)
 	IF_ANY    ("setuid",	&opt_setuid)
 	IF_ANY    ("setuid-early",	&opt_setuid_early)
+#if WITH_SHELL
+	IF_ANY	  ("shell", 		&opt_shell)
+#endif
 	IF_ANY    ("shut-close",	&opt_shut_close)
 	IF_ANY    ("shut-down",	&opt_shut_down)
 	IF_ANY    ("shut-none",	&opt_shut_none)
@@ -1367,11 +1640,20 @@ const struct optname optionnames[] = {
 #ifdef SIOCSPGRP
 	IF_SOCKET ("siocspgrp",	&opt_siocspgrp)
 #endif
-	IF_TUN    ("slave",	&opt_iff_slave)
+	IF_PTY    ("sitout-eio", 	&opt_sitout_eio)
+#ifdef IFF_SLAVE
+	IF_INTERFACE("slave",	&opt_iff_slave)
+#endif
 	IF_SOCKET ("sndbuf",	&opt_so_sndbuf)
 	IF_SOCKET ("sndbuf-late",	&opt_so_sndbuf_late)
 #ifdef SO_SNDLOWAT
 	IF_SOCKET ("sndlowat",	&opt_so_sndlowat)
+#endif
+#ifdef SO_SNDTIMEO
+	IF_SOCKET ("sndtimeo",		&opt_so_sndtimeo)
+#endif
+#if defined(HAVE_SSL_set_tlsext_host_name) || defined(SSL_set_tlsext_host_name)
+	IF_OPENSSL("snihost",    &opt_openssl_snihost)
 #endif
 #ifdef SO_ACCEPTCONN /* AIX433 */
 	IF_SOCKET ("so-acceptconn",	&opt_so_acceptconn)
@@ -1426,12 +1708,16 @@ const struct optname optionnames[] = {
 	IF_SOCKET ("so-priority",	&opt_so_priority)
 #endif
 #ifdef SO_PROTOTYPE
+	IF_SOCKET ("so-protocol",	&opt_so_prototype)
 	IF_SOCKET ("so-prototype",	&opt_so_prototype)
 #endif
 	IF_SOCKET ("so-rcvbuf",	&opt_so_rcvbuf)
 	IF_SOCKET ("so-rcvbuf-late",	&opt_so_rcvbuf_late)
 #ifdef SO_RCVLOWAT
 	IF_SOCKET ("so-rcvlowat",	&opt_so_rcvlowat)
+#endif
+#ifdef SO_RCVTIMEO
+	IF_SOCKET ("so-rcvtimeo",	&opt_so_rcvtimeo)
 #endif
 	IF_SOCKET ("so-reuseaddr",	&opt_so_reuseaddr)
 #ifdef SO_REUSEPORT	/* AIX 4.3.3 */
@@ -1451,6 +1737,9 @@ const struct optname optionnames[] = {
 #ifdef SO_SNDLOWAT
 	IF_SOCKET ("so-sndlowat",	&opt_so_sndlowat)
 #endif
+#ifdef SO_SNDTIMEO
+	IF_SOCKET ("so-sndtimeo",	&opt_so_sndtimeo)
+#endif
 #ifdef SO_TIMESTAMP
 	IF_SOCKET ("so-timestamp",	&opt_so_timestamp)
 #endif
@@ -1461,17 +1750,25 @@ const struct optname optionnames[] = {
 #ifdef SO_USELOOPBACK /* AIX433, Solaris */
 	IF_SOCKET ("so-useloopback",	&opt_so_useloopback)
 #endif /* SO_USELOOPBACK */
+	IF_SOCKET ("sockopt",		&opt_setsockopt)
 	IF_SOCKET ("sockopt-bin",	&opt_setsockopt_bin)
+	IF_SOCKET ("sockopt-conn",	&opt_setsockopt_connected)
 	IF_SOCKET ("sockopt-int",	&opt_setsockopt_int)
+	IF_SOCKET ("sockopt-listen",	&opt_setsockopt_listen)
+	IF_SOCKET ("sockopt-sock",	&opt_setsockopt_socket)
 	IF_SOCKET ("sockopt-string",	&opt_setsockopt_string)
-	IF_SOCKS4 ("socksport",	&opt_socksport)
-	IF_SOCKS4 ("socksuser",	&opt_socksuser)
+	IF_SOCKS5 ("sockspass",	&opt_sockspass)
+	IF_SOCKS  ("socksport",	&opt_socksport)
+	IF_SOCKS  ("socksuser",	&opt_socksuser)
 	IF_SOCKET ("socktype",	&opt_so_type)
+#if defined(HAVE_STRUCT_IP_MREQ_SOURCE) && defined(IP_ADD_SOURCE_MEMBERSHIP)
+	IF_IP     ("source-membership",	&opt_ip_add_source_membership)
+#endif
 	IF_IPAPP  ("sourceport",	&opt_sourceport)
 	IF_IPAPP  ("sp",	&opt_sourceport)
 	IF_TERMIOS("start",	&opt_vstart)
-#if HAVE_RESOLV_H
-	IF_IP     ("stayopen",	&opt_res_stayopen)
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H
+	IF_RESOLVE("stayopen",		&opt_res_stayopen)
 #endif /* HAVE_RESOLV_H */
 	IF_EXEC   ("stderr",    &opt_stderr)
 #ifdef TCP_STDURG
@@ -1502,8 +1799,8 @@ const struct optname optionnames[] = {
 	IF_PTY    ("symbolic-link",	&opt_symbolic_link)
 #ifdef O_SYNC
 	IF_OPEN   ("sync",	&opt_o_sync)
-#elif EXT2_SYNC_FL
-	IF_ANY    ("sync",	&opt_ext2_sync)
+#elif FS_SYNC_FL
+	IF_ANY    ("sync",	&opt_fs_sync)
 #endif
 #ifdef TCP_SYNCNT
 	IF_TCP    ("syncnt",	&opt_tcp_syncnt)
@@ -1617,6 +1914,7 @@ const struct optname optionnames[] = {
 #endif
 	IF_TERMIOS("termios-cfmakeraw",	&opt_termios_cfmakeraw)
 	IF_TERMIOS("termios-rawer",	&opt_termios_rawer)
+	IF_TERMIOS("termios-setflags",	&opt_termios_setflags)
 #ifdef O_TEXT
 	IF_ANY    ("text",	&opt_o_text)
 #endif
@@ -1626,11 +1924,15 @@ const struct optname optionnames[] = {
 	IF_SOCKET ("timestamp",	&opt_so_timestamp)
 #endif
 	IF_TERMIOS("tiocsctty",	&opt_tiocsctty)
-#if WITH_EXT2 && defined(EXT2_TOPDIR_FL)
-	IF_ANY    ("topdir",	&opt_ext2_topdir)
+	IF_TERMIOS("tiocswinsz",	&opt_tiocswinsz)
+#if WITH_FS && defined(FS_TOPDIR_FL)
+	IF_ANY    ("topdir",	&opt_fs_topdir)
 #endif
 	IF_IP     ("tos",	&opt_ip_tos)
 	IF_TERMIOS("tostop",	&opt_tostop)
+#ifdef IP_TRANSPARENT
+	IF_IP     ("transparent",    &opt_ip_transparent)
+#endif
 	IF_OPEN   ("trunc",	&opt_o_trunc)
 #if HAVE_FTRUNCATE64
 	IF_ANY    ("truncate",	&opt_ftruncate64)
@@ -1646,20 +1948,23 @@ const struct optname optionnames[] = {
 	IF_TUN    ("tun-no-pi",	&opt_iff_no_pi)
 	IF_TUN    ("tun-type",	&opt_tun_type)
 	IF_SOCKET ("type",	&opt_so_type)
+	IF_UDPLITE("udplite-recv-cscov",	&xioopt_udplite_recv_cscov)
+	IF_UDPLITE("udplite-send-cscov",	&xioopt_udplite_send_cscov)
 	IF_ANY    ("uid",	&opt_user)
 	IF_NAMED  ("uid-e",	&opt_user_early)
 	IF_ANY    ("uid-l",	&opt_user_late)
 	IF_NAMED  ("umask",	&opt_umask)
 	IF_IP6    ("unicast-hops",	&opt_ipv6_unicast_hops)
+	IF_UNIX   ("unix-bind-tempname",	&xioopt_unix_bind_tempname)
 	IF_UNIX   ("unix-tightsocklen",	&xioopt_unix_tightsocklen)
 	IF_NAMED  ("unlink",	&opt_unlink)
 	IF_NAMED  ("unlink-close",	&opt_unlink_close)
 	IF_NAMED  ("unlink-early",	&opt_unlink_early)
 	IF_NAMED  ("unlink-late",	&opt_unlink_late)
-#if WITH_EXT2 && defined(EXT2_UNRM_FL)
-	IF_ANY    ("unrm",		&opt_ext2_unrm)
+#if WITH_FS && defined(FS_UNRM_FL)
+	IF_ANY    ("unrm",		&opt_fs_unrm)
 #endif
-	IF_TUN    ("up",	&opt_iff_up)
+	IF_INTERFACE("up",	&opt_iff_up)
 #ifdef SO_USE_IFBUFS
 	IF_SOCKET ("use-ifbufs",	&opt_so_use_ifbufs)
 	IF_SOCKET ("useifbufs",		&opt_so_use_ifbufs)
@@ -1670,9 +1975,12 @@ const struct optname optionnames[] = {
 	IF_ANY    ("user",	&opt_user)
 	IF_NAMED  ("user-early",	&opt_user_early)
 	IF_ANY    ("user-late",	&opt_user_late)
-#if HAVE_RESOLV_H
-	IF_IP     ("usevc",	&opt_res_usevc)
+#if (WITH_IP4 || WITH_IP6) && HAVE_RESOLV_H
+	IF_RESOLVE("usevc",		&opt_res_usevc)
 #endif /* HAVE_RESOLV_H */
+#if defined(AI_V4MAPPED)
+	IF_IP	  ("v4mapped", 		&opt_ai_v4mapped)
+#endif
 #ifdef IPV6_V6ONLY
 	IF_IP6    ("v6only",	&opt_ipv6_v6only)
 #endif
@@ -1727,6 +2035,7 @@ const struct optname optionnames[] = {
 #ifdef TCP_WINDOW_CLAMP	/* Linux 2.4.0 */
 	IF_TCP    ("window-clamp",	&opt_tcp_window_clamp)
 #endif
+	IF_TERMIOS("winsz",		&opt_tiocswinsz)
 #if WITH_LIBWRAP
 	IF_IPAPP  ("wrap",		&opt_tcpwrappers)
 #endif
@@ -1741,22 +2050,22 @@ const struct optname optionnames[] = {
 } ;
 
 
-/* walks the text argument a and writes its options that conform to groups 
+/* walks the text argument a and writes its options that conform to groups
    to the array opts. Uses the option table 'optionnames'.
-   returns 0 on success, -1 on error, 1 on unknown/wrong option  
+   returns 0 on success, -1 on error, 1 on unknown/wrong option
 */
-int parseopts(const char **a, unsigned int groups, struct opt **opts) {
+int parseopts(const char **a, groups_t groups, struct opt **opts) {
 
-   return parseopts_table(a, groups, opts, optionnames, 
+   return parseopts_table(a, groups, opts, optionnames,
 			  sizeof(optionnames)/sizeof(struct optname)-1);
 }
 
 
-/* walks the text argument a and writes its options that conform to groups 
+/* walks the text argument a and writes its options that conform to groups
    to the array opts. Uses the specified option table.
-   returns 0 on success, -1 on error, 1 on unknown/wrong option  
+   returns 0 on success, -1 on error, 1 on unknown/wrong option
 */
-int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
+int parseopts_table(const char **a, groups_t groups, struct opt **opts,
 	      const struct optname optionnames[], size_t optionnum) {
    int i=0;
    struct opt *opt;
@@ -1765,10 +2074,10 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
    unsigned long ulongval;
    long slongval;
    long long slonglongval;
-   char token[512], *tokp;  size_t len;
+   char token[2048], *tokp;  size_t len;
    int parsres;
    int result;
-   char optbuf[256];  size_t optlen;
+   uint8_t optbuf[256];  size_t optlen;
    const char *endkey[6+1];
    const char *endval[5+1];
    const char *assign_str = "=";
@@ -1788,16 +2097,16 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
    } ;
 
    i = 0;
-   /*endkey[i++] = xioopts.chainsep;*/	/* default: "|" */
-   endkey[i++] = xioopts.pipesep;		/* default: "!!" */
-   endkey[i++] = ","/*xioopts.comma*/;		/* default: "," */
+   /*endkey[i++] = xioparms.chainsep;*/	/* default: "|" */
+   endkey[i++] = xioparms.pipesep;		/* default: "!!" */
+   endkey[i++] = ","/*xioparms.comma*/;		/* default: "," */
    endkey[i++] = "=";
    endkey[i++] = NULL;
 
    i = 0;
-   /*endval[i++] = xioopts.chainsep;*/	/* default: "|" */
-   endval[i++] = xioopts.pipesep;		/* default: "!!" */
-   endval[i++] = ","/*xioopts.comma*/;		/* default: "," */
+   /*endval[i++] = xioparms.chainsep;*/	/* default: "|" */
+   endval[i++] = xioparms.pipesep;		/* default: "!!" */
+   endval[i++] = ","/*xioparms.comma*/;		/* default: "," */
    endval[i++] = NULL;
 
    i = 0;
@@ -1824,7 +2133,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 nestlex(a, &tokp, &len, endkey, hquotes, squotes, nests,
 		 true, true, false);
       if (parsres < 0) {
-	 Error1("option too long:  \"%s\"", *a);
+	 Error1("option too long: \"%s\"", *a);
 	 return -1;
       } else if (parsres > 0) {
 	 Error1("syntax error in \"%s\"", *a);
@@ -1839,22 +2148,22 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
       ent = (struct optname *)
 	 keyw((struct wordent *)optionnames, token, optionnum);
       if (ent == NULL) {
-	 Error1("parseopts(): unknown option \"%s\"", token);
+	 Error1("parseopts_table(): unknown option \"%s\"", token);
 	 continue;
       }
 
       if (!(ent->desc->group & groups) && !(ent->desc->group & GROUP_ANY) &&
-	  !xioopts_ignoregroups) {
-	 Error1("parseopts(): option \"%s\" not supported with this address type",
+	  (ent->desc->group != GROUP_ADDR) && !xioopts_ignoregroups) {
+	 Error1("parseopts_table(): option \"%s\" not supported with this address type",
 		token /*a0*/);
-	 Info2("parseopts()  groups=%08x, ent->group=%08x",
+	 Info2("parseopts_table()  groups="F_groups_t", ent->group="F_groups_t,
 	       groups, ent->desc->group);
 #if 0
 	 continue;
 #endif
       }
       (*opts)[i].desc = ent->desc;
-      
+
       if (!strncmp(*a, assign_str, strlen(assign_str))) {
 	 /* there is an assignment (mostly "=") */
 	 (*a) += strlen(assign_str);
@@ -1890,8 +2199,8 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 if (!assign) { Error1("option \"%s\": value required", a0);
 	    continue; }
 	 optlen = 0;
-	 if ((result = dalan(token, optbuf, &optlen, sizeof(optbuf))) != 0) {
-	    Error1("parseopts(): problem with \"%s\" data", token);
+	 if ((result = dalan(token, optbuf, &optlen, sizeof(optbuf), 'i')) != 0) {
+	    Error1("parseopts_table(): problem with \"%s\" data", token);
 	    continue;
 	 }
 	 if (((*opts)[i].value.u_bin.b_data = memdup(optbuf, optlen)) == NULL) {
@@ -1904,9 +2213,9 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 if (assign) {
 	  unsigned long ul;
 	  char *rest;
-	  ul = strtoul(token, &rest/*!*/, 0);
+	  ul = Strtoul(token, &rest, 0, a0);
 	  if (ul > UCHAR_MAX) {
-	    Error3("parseopts(%s): byte value exceeds limit (%lu vs. %u), using max",
+	    Error3("parseopts(): option \"%s\": byte value exceeds limit (%lu vs. %u), using max",
 		   a0, ul, UCHAR_MAX);
 	    (*opts)[i].value.u_byte = UCHAR_MAX;
 	  } else {
@@ -1924,7 +2233,22 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
       case TYPE_INT:
 	 if (assign) {
 	    char *rest;
-	    (*opts)[i].value.u_int = strtoul(token, &rest/*!*/, 0);
+	    (*opts)[i].value.u_int = Strtoul(token, &rest, 0, a0);
+	 } else {
+	    (*opts)[i].value.u_int = 1;
+	 }
+	 Info2("setting option \"%s\" to %d", ent->desc->defname,
+	       (*opts)[i].value.u_int);
+	 break;
+      case TYPE_INT_NULL:
+	 (*opts)[i].value2.u_bool = true;
+	 if (assign && token[0] != '\0') {
+	    char *rest;
+	    (*opts)[i].value.u_int = Strtoul(token, &rest, 0, a0);
+	 } else if (assign) {
+	    (*opts)[i].value2.u_bool = false; 	/* NULL / no value */
+	    Info1("setting option \"%s\" to NULL", ent->desc->defname);
+	    break;
 	 } else {
 	    (*opts)[i].value.u_int = 1;
 	 }
@@ -1936,10 +2260,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    (*opts)[i].value.u_bool = 1;
 	 } else {
 	    char *rest;
-	    (*opts)[i].value.u_bool = strtoul(token, &rest, 0);
-	    if (rest && *rest) {
-	       Error1("error in option \"%s\": \"0\" or \"1\" required", a0);
-	    }
+	    (*opts)[i].value.u_bool = Strtoul(token, &rest, 0, a0);
 	 }
 	 Info2("setting option \"%s\" to %d", ent->desc->defname,
 	       (*opts)[i].value.u_bool);
@@ -1953,11 +2274,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    (*opts)[i].value.u_uint = 1;
 	 } else {
 	    char *rest;
-	    ulongval = strtoul(token, &rest/*!*/, 0);
-	    if (ulongval > UINT_MAX) {
-	       Error3("parseopts(%s): unsigned int value exceeds limit (%lu vs. %u), using max",
-		      a0, ulongval, UINT_MAX);
-	    }
+	    ulongval = Strtoul(token, &rest, 0, a0);
 	    (*opts)[i].value.u_uint = ulongval;
 	 }
 	 Info2("setting option \"%s\" to %u", ent->desc->defname,
@@ -1972,11 +2289,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    (*opts)[i].value.u_ushort = 1;
 	 } else {
 	    char *rest;
-	    ulongval = strtoul(token, &rest/*!*/, 0);
-	    if (ulongval > USHRT_MAX) {
-	       Error3("parseopts(%s): unsigned short value exceeds limit (%lu vs. %u), using max",
-		      a0, ulongval, USHRT_MAX);
-	    }
+	    ulongval = Strtoul(token, &rest, 0, a0);
 	    (*opts)[i].value.u_ushort = ulongval;
 	 }
 	 Info2("setting option \"%s\" to %u", ent->desc->defname,
@@ -1994,7 +2307,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    (*opts)[i].value.u_long = 1;
 	 } else {
 	    char *rest;
-	    slongval = strtol(token, &rest, 0);
+	    slongval = Strtoul(token, &rest, 0, a0);
 	    (*opts)[i].value.u_long = slongval;
 	 }
 	 Info2("setting option \"%s\" to %lu", ent->desc->defname,
@@ -2009,7 +2322,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    (*opts)[i].value.u_ulong = 1;
 	 } else {
 	    char *rest;
-	    ulongval = strtoul(token, &rest, 0);
+	    ulongval = Strtoul(token, &rest, 0, a0);
 	    (*opts)[i].value.u_ulong = ulongval;
 	 }
 	 Info2("setting option \"%s\" to %lu", ent->desc->defname,
@@ -2029,11 +2342,14 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 } else {
 	    char *rest;
 #  if HAVE_STRTOLL
-	    slonglongval = strtoll(token, &rest, 0);
+	    slonglongval = Strtoll(token, &rest, 0, a0);
 #  else
 	    /* in this case, input value range is limited */
-	    slonglongval = strtol(token, &rest, 0);
+	    slonglongval = Strtol(token, &rest, 0, a0);
 #  endif /* HAVE_STRTOLL */
+	    if (*rest != '\0') {
+	       Error1("parseopts(): trailing garbage in numerical arg of option \"%s\"", a0);
+	    }
 	    (*opts)[i].value.u_longlong = slonglongval;
 	 }
 	 Info2("setting option \"%s\" to %Lu", ent->desc->defname,
@@ -2048,7 +2364,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 }
 	 if (isdigit((*token)&0xff)) {
 	    char *rest;
-	    (*opts)[i].value.u_uidt = strtoul(token, &rest/*!*/, 0);
+	    (*opts)[i].value.u_uidt = Strtoul(token, &rest, 0, a0);
 	 } else {
 	    struct passwd *pwd;
 	    if ((pwd = getpwnam(token)) == NULL) {
@@ -2066,7 +2382,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    continue; }
 	 if (isdigit((token[0])&0xff)) {
 	    char *rest;
-	    (*opts)[i].value.u_gidt = strtoul(token, &rest/*!*/, 0);
+	    (*opts)[i].value.u_gidt = Strtoul(token, &rest, 0, a0);
 	 } else {
 	    struct group *grp;
 	    grp = getgrnam(token);
@@ -2086,7 +2402,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 }
 	 {
 	    char *rest;
-	    (*opts)[i].value.u_modet = strtoul(token, &rest/*!*/, 8);
+	    (*opts)[i].value.u_modet = Strtoul(token, &rest, 8, a0);
 	 }
 	 Info2("setting option \"%s\" to %u", ent->desc->defname,
 	       (*opts)[i].value.u_modet);
@@ -2117,7 +2433,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 
 #if LATER
       case TYPE_INT3:
-	 
+
 	 break;
 #endif
 
@@ -2127,7 +2443,8 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    continue;
 	 } else {
 	    double val;
-	    val = strtod(token, NULL);
+	    char *rest;
+	    val = Strtod(token, &rest, a0);
 	    if (val == HUGE_VAL || val == -HUGE_VAL ||
 		val == 0.0 && errno == ERANGE) {
 	       Error2("strtod(\"%s\", NULL): %s", token, strerror(errno));
@@ -2135,7 +2452,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    }
 	    (*opts)[i].value.u_timeval.tv_sec  = val;
 	    (*opts)[i].value.u_timeval.tv_usec =
-	       (val-(*opts)[i].value.u_timeval.tv_sec) * 1000000;
+	       (val-(*opts)[i].value.u_timeval.tv_sec+0.0000005) * 1000000;
 	 }
 	 break;
 
@@ -2146,7 +2463,8 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	    continue;
 	 } else {
 	    double val;
-	    val = strtod(token, NULL);
+	    char *rest;
+	    val = Strtod(token, &rest, a0);
 	    if (val == HUGE_VAL || val == -HUGE_VAL ||
 		val == 0.0 && errno == ERANGE) {
 	       Error2("strtod(\"%s\", NULL): %s", token, strerror(errno));
@@ -2168,7 +2486,7 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 (*opts)[i].value.u_linger.l_onoff = 1;
 	 {
 	    char *rest;
-	    (*opts)[i].value.u_linger.l_linger = strtoul(token, &rest/*!*/, 0);
+	    (*opts)[i].value.u_linger.l_linger = Strtoul(token, &rest, 0, a0);
 	 }
 	 Info3("setting option \"%s\" to {%d,%d}", ent->desc->defname,
 	       (*opts)[i].value.u_linger.l_onoff,
@@ -2185,15 +2503,41 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 {
 	    char *rest;
 	    (*opts)[i].value.u_int = strtoul(token, &rest, 0);
-	    if (*rest != ':') {
-	       Error1("option \"%s\": 2 arguments required",
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 2 arguments required",
 		      ent->desc->defname);
 	    }
 	    ++rest;
-	    (*opts)[i].value2.u_int = strtoul(rest, &rest, 0);
+	    (*opts)[i].value2.u_int = Strtoul(rest, &rest, 0, a0);
 	 }
 	 Info3("setting option \"%s\" to %d:%d", ent->desc->defname,
 	       (*opts)[i].value.u_int, (*opts)[i].value2.u_int);
+	 break;
+
+      case TYPE_INT_ULONG:
+	 if (!assign) {
+	    Error1("option \"%s\": values required", a0);
+	    continue;
+	 }
+	 {
+	    char *rest;
+	    (*opts)[i].value.u_int = strtoul(token, &rest, 0);
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"",
+		      a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 2 arguments required",
+		      ent->desc->defname);
+	    }
+	    ++rest;
+	    (*opts)[i].value2.u_ulong = Strtoul(rest, &rest, 0, a0);
+	 }
+	 Info3("setting option \"%s\" to %d:%lu", ent->desc->defname,
+	       (*opts)[i].value.u_int, (*opts)[i].value2.u_ulong);
 	 break;
 
       case TYPE_INT_BIN:
@@ -2204,14 +2548,20 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 {
 	    char *rest;
 	    (*opts)[i].value.u_int = strtoul(token, &rest, 0);
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
 	    if (*rest != ':') {
-	       Error1("option \"%s\": 2 arguments required",
+	       Error1("parseopts(): trailing garbage in numerical arg of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 2 arguments required",
 		      ent->desc->defname);
 	    }
 	    ++rest;
 	    optlen = 0;
-	    if ((result = dalan(rest, optbuf, &optlen, sizeof(optbuf))) != 0) {
-	       Error1("parseopts(): problem with \"%s\" data", rest);
+	    if ((result = dalan(rest, optbuf, &optlen, sizeof(optbuf), 'i')) != 0) {
+	       Error1("parseopts_table(): problem with \"%s\" data", rest);
 	       continue;
 	    }
 	    if (((*opts)[i].value2.u_bin.b_data = memdup(optbuf, optlen)) == NULL) {
@@ -2232,8 +2582,14 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 {
 	    char *rest;
 	    (*opts)[i].value.u_int = strtoul(token, &rest, 0);
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
 	    if (*rest != ':') {
-	       Error1("option \"%s\": 2 arguments required",
+	       Error1("parseopts(): trailing garbage in numerical arg of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 2 arguments required",
 		      ent->desc->defname);
 	    }
 	    ++rest;
@@ -2253,24 +2609,35 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 {
 	    char *rest;
 	    (*opts)[i].value.u_int = strtoul(token, &rest, 0);
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 3 arguments required", ent->desc->defname);
+	    }
 	    if (*rest != ':') {
-	       Error1("option \"%s\": 3 arguments required",
-		      ent->desc->defname);
+	       Error1("parseopts(): trailing garbage in 1st numerical arg of option \"%s\"", a0);
 	    }
 	    ++rest;
 	    (*opts)[i].value2.u_int = strtoul(rest, &rest, 0);
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 3 arguments required", ent->desc->defname);
+	    }
 	    if (*rest != ':') {
-	       Error1("option \"%s\": 3 arguments required",
-		      ent->desc->defname);
+	       Error1("parseopts(): trailing garbage in 2nd numerical arg of option \"%s\"", a0);
 	    }
 	    ++rest;
-	    (*opts)[i].value3.u_int = strtoul(rest, &rest, 0);
+	    (*opts)[i].value3.u_int = Strtoul(rest, &rest, 0, a0);
 	 }
 	 Info4("setting option \"%s\" to %d:%d:%d", ent->desc->defname,
 	       (*opts)[i].value.u_int, (*opts)[i].value2.u_int, (*opts)[i].value3.u_int);
 	 break;
 
       case TYPE_INT_INT_BIN:
+      case TYPE_INT_INT_GENERIC:
 	 if (!assign) {
 	    Error1("option \"%s\": values required", a0);
 	    continue;
@@ -2278,20 +2645,32 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 {
 	    char *rest;
 	    (*opts)[i].value.u_int = strtoul(token, &rest, 0);
-	    if (*rest != ':') {
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
 	       Error1("option \"%s\": 3 arguments required",
 		      ent->desc->defname);
+	    }
+	    if (*rest != ':') {
+	       Error1("parseopts(): trailing garbage in 1st numerical arg of option \"%s\"", a0);
 	    }
 	    ++rest;
 	    (*opts)[i].value2.u_int = strtoul(rest, &rest, 0);
-	    if (*rest != ':') {
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
 	       Error1("option \"%s\": 3 arguments required",
 		      ent->desc->defname);
 	    }
+	    if (*rest != ':') {
+	       Error1("parseopts(): trailing garbage in 2nd numerical arg of option \"%s\"", a0);
+	    }
 	    ++rest;
 	    optlen = 0;
-	    if ((result = dalan(rest, optbuf, &optlen, sizeof(optbuf))) != 0) {
-	       Error1("parseopts(): problem with \"%s\" data", rest);
+	    if ((result = dalan(rest, optbuf, &optlen, sizeof(optbuf), 'i')) != 0) {
+	       Error1("parseopts_table(): problem with \"%s\" data", rest);
 	       continue;
 	    }
 	    if (((*opts)[i].value3.u_bin.b_data = memdup(optbuf, optlen)) == NULL) {
@@ -2312,15 +2691,27 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	 {
 	    char *rest;
 	    (*opts)[i].value.u_int = strtoul(token, &rest, 0);
-	    if (*rest != ':') {
-	       Error1("option \"%s\": 3 arguments required",
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 3 arguments required",
 		      ent->desc->defname);
+	    }
+	    if (*rest != ':') {
+	       Error1("parseopts(): trailing garbage in 1st numerical arg of option \"%s\"", a0);
 	    }
 	    ++rest;
 	    (*opts)[i].value2.u_int = strtoul(rest, &rest, 0);
-	    if (*rest != ':') {
-	       Error1("option \"%s\": 3 arguments required",
+	    if (token == rest) {
+	       Error1("parseopts(): missing numerical value of option \"%s\"", a0);
+	    }
+	    if (*rest == '\0') {
+	       Error1("parseopts(): option \"%s\": 3 arguments required",
 		      ent->desc->defname);
+	    }
+	    if (*rest != ':') {
+	       Error1("parseopts(): trailing garbage in 2nd numerical arg of option \"%s\"", a0);
 	    }
 	    ++rest;
 	    if (((*opts)[i].value3.u_string = strdup(rest)) == NULL) {
@@ -2331,82 +2722,29 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	       (*opts)[i].value.u_int, (*opts)[i].value2.u_int,
 	       (*opts)[i].value3.u_string);
 	 break;
-#if defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN)
 
+#if (WITH_IP4 || WITH_IP6) && ( defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN) )
       case TYPE_IP_MREQN:
-	 {
-	    /* we do not resolve the addresses here because we do not yet know
-	       if we are coping with a IPv4 or IPv6 socat address */
-	    const char *ends[] = { ":", NULL };
-	    const char *nests[] = { "[","]", NULL };
-	    char buff[512], *buffp=buff; size_t bufspc = sizeof(buff)-1;
-
-	    /* parse first IP address, expect ':' */
-	    tokp = token;
-	    /*! result= */
-	    parsres =
-	       nestlex((const char **)&tokp, &buffp, &bufspc,
-		       ends, NULL, NULL, nests,
-		       true, false, false);
-	    if (parsres < 0) {
-	       Error1("option too long:  \"%s\"", *a);
-	       return -1;
-	    } else if (parsres > 0) {
-	       Error1("syntax error in \"%s\"", *a);
-	       return -1;
-	    }
-	    if (*tokp != ':') {
-	       Error1("syntax in option %s: missing ':'", token);
-	    }
-	    *buffp++ = '\0';
-	    (*opts)[i].value.u_ip_mreq.multiaddr = strdup(buff); /*!!! NULL */
-
-	    ++tokp;
-	    /* parse second IP address, expect ':' or '\0'' */
-	    buffp = buff;
-	    /*! result= */
-	    parsres =
-	       nestlex((const char **)&tokp, &buffp, &bufspc,
-		       ends, NULL, NULL, nests,
-		       true, false, false);
-	    if (parsres < 0) {
-	       Error1("option too long:  \"%s\"", *a);
-	       return -1;
-	    } else if (parsres > 0) {
-	       Error1("syntax error in \"%s\"", *a);
-	       return -1;
-	    }
-	    *buffp++ = '\0';
-	    (*opts)[i].value.u_ip_mreq.param2 = strdup(buff); /*!!! NULL */
-
-#if HAVE_STRUCT_IP_MREQN	    
-	    if (*tokp++ == ':') {
-	       strncpy((*opts)[i].value.u_ip_mreq.ifindex, tokp, IF_NAMESIZE);	/* ok */
-	       Info4("setting option \"%s\" to {\"%s\",\"%s\",\"%s\"}",
-		     ent->desc->defname,
-		     (*opts)[i].value.u_ip_mreq.multiaddr,
-		     (*opts)[i].value.u_ip_mreq.param2,
-		     (*opts)[i].value.u_ip_mreq.ifindex);
-	    } else {
-	       (*opts)[i].value.u_ip_mreq.ifindex[0] = '\0';
-	       Info3("setting option \"%s\" to {\"%s\",\"%s\"}",
-		     ent->desc->defname,
-		     (*opts)[i].value.u_ip_mreq.multiaddr,
-		     (*opts)[i].value.u_ip_mreq.param2);
-	    }
-#else /* !HAVE_STRUCT_IP_MREQN */
-	    Info3("setting option \"%s\" to {0x%08x,0x%08x}",
-		  ent->desc->defname,
-		  (*opts)[i].value.u_ip_mreq.multiaddr,
-		  (*opts)[i].value.u_ip_mreq.param2);
-#endif /* !HAVE_STRUCT_IP_MREQN */
-	 }
+	 xiotype_ip_add_membership(token, ent, opt);
 	 break;
-#endif /* defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN) */
+#endif /* WITH_IP && defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN) ) */
+
+#if _WITH_IP4 && defined(HAVE_STRUCT_IP_MREQ_SOURCE)
+      case TYPE_IP_MREQ_SOURCE:
+	 xiotype_ip_add_source_membership(token, ent, opt);
+	 break;
+#endif
+
+#if WITH_IP6 && HAVE_STRUCT_GROUP_SOURCE_REQ
+      case TYPE_GROUP_SOURCE_REQ:
+	 xiotype_ip6_join_source_group(token, ent, opt);
+	 break;
+#endif
 
 #if WITH_IP4
       case TYPE_IP4NAME:
 	 {
+	    /*! On a good day merge this with code in retropt_bind() */
 	    struct sockaddr_in sa;  socklen_t salen = sizeof(sa);
 	    const char *ends[] = { NULL };
 	    const char *nests[] = { "[","]", NULL };
@@ -2428,25 +2766,79 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
 	       Error1("trailing data in option \"%s\"", token);
 	    }
 	    *buffp = '\0';
-	    if (xiogetaddrinfo(buff, NULL, AF_INET, SOCK_DGRAM, IPPROTO_IP,
-			       (union sockaddr_union *)&sa, &salen,
-			       0, 0/*!!!*/) != STAT_OK) {
+	    if (xioresolve(buff, NULL, AF_INET, SOCK_DGRAM, IPPROTO_IP,
+			   (union sockaddr_union *)&sa, &salen, NULL)
+		!= STAT_OK) {
 	       opt->desc = ODESC_ERROR; continue;
 	    }
 	    opt->value.u_ip4addr = sa.sin_addr;
 	 }
 	 break;
+      case TYPE_IP4SOCK:
+	 {
+	    /*! On a good day merge this with code for TYPE_IP4NAME */
+	    struct sockaddr_in sa;  socklen_t salen = sizeof(sa);
+	    const char portsep[] = ":";
+	    const char *ends[] = { portsep, NULL };
+	    const char *nests[] = { "[","]", NULL };
+	    char hostname[512], *hostp = hostname, *portp = NULL;
+	    size_t hostlen = sizeof(hostname)-1;
+
+	    tokp = token;
+	    parsres =
+	    nestlex((const char **)&tokp, &hostp, &hostlen,
+		    ends, NULL, NULL, nests,
+		    true, false, false);
+	    if (parsres < 0) {
+	       Error1("option too long:  \"%s\"", *a);
+	       return -1;
+	    } else if (parsres > 0) {
+	       Error1("syntax error in \"%s\"", *a);
+	       return -1;
+	    }
+	    *hostp++ = '\0';
+	    if (!strncmp(tokp, portsep, strlen(portsep))) {
+	       portp = tokp + strlen(portsep);
+	    }
+	    if (xioresolve(hostname, portp, AF_INET, SOCK_DGRAM, IPPROTO_IP,
+			   (union sockaddr_union *)&sa, &salen, 0)
+		!= STAT_OK) {
+	       opt->desc = ODESC_ERROR; continue;
+	    }
+	    opt->value.u_ip4sock = sa;
+	 }
+	 break;
 #endif /* defined(WITH_IP4) */
 
+#if LATER
+      case TYPE_GENERIC:
+	 if (!assign) {
+	    (*opts)[i].value.u_int = 1;
+	 } else {
+	    int rc;
+	    size_t binlen = 64; 	/*!!!*/
+	    if (((*opts[i]).value.u_bin.b_data = Malloc(binlen)) == NULL) Error("!!!");
+	    (*opts)[i].value.u_bin.b_len = 0;
+	    rc = dalan(token, (*opts)[i].value.u_bin.b_data,
+		       &(*opts)[i].value.u_bin.b_len, binlen, 'i');
+	    if (rc != 0) {
+	       Error("!!!");
+	    }
+	    //(*opts)[i].value.u_bin.b_len
+	 }
+	 break;
+#endif /* LATER */
+
       default:
-	 Error2("parseopts(): internal error on option \"%s\": unimplemented type %d",
+	 Error2("parseopts_table(): internal error on option \"%s\": unimplemented type %d",
 		ent->desc->defname, ent->desc->type);
 	 continue;
       }
 
       ++i;
       if ((i % 8) == 0) {
-	 *opts = Realloc(*opts, (i+8) * sizeof(struct opt));
+	 /*0 *opts = Realloc(*opts, (i+8) * sizeof(struct opt)); */
+	 *opts = Realloc3(*opts, (i+8) * sizeof(struct opt), i * sizeof(struct opt));
 	 if (*opts == NULL) {
 	    return -1;
 	 }
@@ -2458,9 +2850,34 @@ int parseopts_table(const char **a, unsigned int groups, struct opt **opts,
    return 0;
 }
 
+
+/* look for an option with the given properties
+   return a pointer to the first matching valid option in the list
+   Returns NULL when no matching option found */
+const struct opt *searchopt(const struct opt *opts, groups_t groups, enum e_phase from, enum e_phase to,
+		      enum e_func func) {
+   int i;
+
+   if (!opts)  return NULL;
+
+   /* remember: struct opt are in an array */
+   i = 0;
+   while (opts[i].desc != ODESC_END) {
+      if (opts[i].desc != ODESC_DONE &&
+	  (groups == 0 || (groups && (opts[i].desc->group&groups))) &&
+	  (from == 0 || (from <= opts[i].desc->phase)) &&
+	  (to   == 0 || (opts[i].desc->phase <= to)) &&
+	  (func == 0 || (opts[i].desc->func == func))) {
+	 return &opts[i];
+      }
+      ++i;
+   }
+   return NULL;
+}
+
 /* copy the already parsed options for repeated application, but only those
    matching groups ANY and <groups> */
-struct opt *copyopts(const struct opt *opts, unsigned int groups) {
+struct opt *copyopts(const struct opt *opts, groups_t groups) {
    struct opt *new;
    int i, j, n;
 
@@ -2493,7 +2910,7 @@ struct opt *copyopts(const struct opt *opts, unsigned int groups) {
 
 /* move options to a new options list
    move only those matching <groups> */
-struct opt *moveopts(struct opt *opts, unsigned int groups) {
+struct opt *moveopts(struct opt *opts, groups_t groups) {
    struct opt *new;
    int i, j, n;
 
@@ -2536,7 +2953,7 @@ int leftopts(const struct opt *opts) {
    if (!opts)  return 0;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR) {
 	 ++num;
       }
       ++opt;
@@ -2549,7 +2966,7 @@ int showleft(const struct opt *opts) {
    const struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR) {
 	 Warn1("showleft(): option \"%s\" not inquired", opt->desc->defname);
       }
       ++opt;
@@ -2557,12 +2974,11 @@ int showleft(const struct opt *opts) {
    return 0;
 }
 
-
 /* determines the address group from mode_t */
 /* does not set GROUP_FD; cannot determine GROUP_TERMIOS ! */
-int _groupbits(mode_t mode) {
-   unsigned int result = 0;
-  
+groups_t _groupbits(mode_t mode) {
+   groups_t result = 0;
+
    switch ((mode&S_IFMT)>>12) {
    case (S_IFIFO>>12):	/* 1, FIFO */
       result = GROUP_FIFO;   break;
@@ -2584,18 +3000,18 @@ int _groupbits(mode_t mode) {
       result = GROUP_SOCKET|GROUP_SOCK_UNIX; break;
 #endif
    }
-   Debug2("_groupbits(%d) -> %d", mode, result);
+   Debug2("_groupbits("F_mode") -> "F_groups_t, mode, result);
    return result;
 }
 
 /* does not set GROUP_FD */
-int groupbits(int fd) {
+groups_t groupbits(int fd) {
 #if HAVE_STAT64
    struct stat64 buf;
 #else
    struct stat buf;
 #endif /* !HAVE_STAT64 */
-   int result;
+   groups_t result;
 
    if (
 #if HAVE_STAT64
@@ -2622,7 +3038,8 @@ int retropt(struct opt *opts, int optcode, union integral *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 *result = opt->value;
 	 opt->desc = ODESC_DONE;
 	 return 0;
@@ -2637,7 +3054,8 @@ static struct opt *xio_findopt(struct opt *opts, int optcode) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 return opt;
       }
       ++opt;
@@ -2655,8 +3073,8 @@ int retropt_timespec(struct opt *opts, int optcode, struct timespec *result) {
    opt->desc = ODESC_DONE;
    return 0;
 }
-      
-   
+
+
 /* Looks for the first option of type <optcode>. If the option is found,
    this function stores its bool value in *result, "consumes" the
    option, and returns 0.
@@ -2665,7 +3083,8 @@ int retropt_bool(struct opt *opts, int optcode, bool *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 *result = opt->value.u_bool;
 	 opt->desc = ODESC_DONE;
 	 return 0;
@@ -2684,7 +3103,8 @@ int retropt_short(struct opt *opts, int optcode, short *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 *result = opt->value.u_short;
 	 opt->desc = ODESC_DONE;
 	 return 0;
@@ -2703,7 +3123,8 @@ int retropt_ushort(struct opt *opts, int optcode, unsigned short *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 *result = opt->value.u_ushort;
 	 opt->desc = ODESC_DONE;
 	 return 0;
@@ -2721,12 +3142,48 @@ int retropt_int(struct opt *opts, int optcode, int *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
+	 char *rest;
 	 switch (opt->desc->type) {
 	 case TYPE_INT: *result = opt->value.u_int; break;
-	 case TYPE_STRING: *result = strtol(opt->value.u_string, NULL, 0);
+	 case TYPE_STRING: *result = strtol(opt->value.u_string, &rest, 0);
+	    if (*rest != '\0') {
+	       Error1("retropts_int(): trailing garbage in numerical arg of option \"%s\"",
+		      opt->desc->defname);
+	    }
 	    break;
 	 default: Error2("cannot convert type %d of option %s to int",
+			 opt->desc->type, opt->desc->defname);
+	    opt->desc = ODESC_ERROR;
+	    return -1;
+	 }
+	 opt->desc = ODESC_DONE;
+	 return 0;
+      }
+      ++opt;
+   }
+   return -1;
+}
+
+/* Looks for the first option of type <optcode>. If the option is found,
+   this function stores its int value in *result, "consumes" the
+   option, and returns 0.
+   If the option is not found, values are not modified, and -1 is returned. */
+int retropt_2integrals(struct opt *opts, int optcode,
+		       union integral *value1, union integral *value2)
+{
+   struct opt *opt = opts;
+
+   while (opt->desc != ODESC_END) {
+      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+	 switch (opt->desc->type) {
+	 case TYPE_INT_NULL:
+	 /* ...and many more types */
+	    *value1 = opt->value;
+	    *value2 = opt->value2;
+	    break;
+	 default: Error2("cannot convert type %d of option %s to int/NULL",
 			 opt->desc->type, opt->desc->defname);
 	    opt->desc = ODESC_ERROR;
 	    return -1;
@@ -2747,7 +3204,8 @@ int retropt_uint(struct opt *opts, int optcode, unsigned int *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 *result = opt->value.u_uint;
 	 opt->desc = ODESC_DONE;
 	 return 0;
@@ -2765,7 +3223,8 @@ int retropt_long(struct opt *opts, int optcode, long *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 *result = opt->value.u_long;
 	 opt->desc = ODESC_DONE;
 	 return 0;
@@ -2783,7 +3242,8 @@ int retropt_ulong(struct opt *opts, int optcode, unsigned long *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 *result = opt->value.u_ulong;
 	 opt->desc = ODESC_DONE;
 	 return 0;
@@ -2801,7 +3261,8 @@ int retropt_flag(struct opt *opts, int optcode, flags_t *result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 if (opt->value.u_bool) {
 	    *result |= opt->desc->major;
 	 } else {
@@ -2827,7 +3288,8 @@ int retropt_string(struct opt *opts, int optcode, char **result) {
    struct opt *opt = opts;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->optcode == optcode) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->optcode == optcode) {
 	 if (opt->value.u_string == NULL) {
 	    *result = NULL;
 	 } else if ((*result = strdup(opt->value.u_string)) == NULL) {
@@ -2857,12 +3319,15 @@ int retropt_bind(struct opt *opts,
 		 int ipproto,
 		 struct sockaddr *sa,
 		 socklen_t *salen,
-		 int feats,	/* TCP etc: 1..address allowed,
+		 int feats,	/*         -1..generic addr spec
+				   TCP etc: 1..address allowed,
 					    3..address and port allowed
 				   UNIX (or'd): 1..tight
 						2..abstract
+						4..templatename
 				*/
-		 unsigned long res_opts0, unsigned long res_opts1) {
+		 const int ai_flags[2])
+{
    const char portsep[] = ":";
    const char *ends[] = { portsep, NULL };
    const char *nests[] = { "[", "]", NULL };
@@ -2871,6 +3336,7 @@ int retropt_bind(struct opt *opts,
    char hostname[512], *hostp = hostname, *portp = NULL;
    size_t hostlen = sizeof(hostname)-1;
    int parsres;
+   int ai_flags2[2];
    int result;
 
    if (retropt_string(opts, OPT_BIND, &bindname) < 0) {
@@ -2878,12 +3344,15 @@ int retropt_bind(struct opt *opts,
    }
    bindp = bindname;
 
-   switch (af) {
+#if WITH_IP4 && WITH_IP6
+   /* Try to derive address family from string */
+   if (af == AF_UNSPEC && bindname[0] == '[')
+      af = AF_INET6;
+#endif /* WITH_IP4 && WITH_IP6 */
 
-   case AF_UNSPEC:
-      {
+   if (feats == -1) {
 	 size_t p = 0;
-	 dalan(bindname, (char *)sa->sa_data, &p, *salen-sizeof(sa->sa_family));
+	 dalan(bindname, (uint8_t *)sa->sa_data, &p, *salen-sizeof(sa->sa_family), 'i');
 	 *salen = p + sizeof(sa->sa_family);
 	 *salen = p +
 #if HAVE_STRUCT_SOCKADDR_SALEN
@@ -2893,10 +3362,16 @@ int retropt_bind(struct opt *opts,
 #if HAVE_STRUCT_SOCKADDR_SALEN
 	 sa->sa_len = *salen;
 #endif
-      }
-      break;
+	 return STAT_OK;
+   }
 
-#if WITH_IP4 || WITH_IP6
+   switch (af) {
+
+#if WITH_IP4 || WITH_IP6 || WITH_VSOCK
+   case AF_UNSPEC:
+#if WITH_VSOCK
+   case AF_VSOCK:
+#endif
 #if WITH_IP4
    case AF_INET:
 #endif
@@ -2923,24 +3398,52 @@ int retropt_bind(struct opt *opts,
 	    portp = bindp + strlen(portsep);
 	 }
       }
-      if ((result =
-	   xiogetaddrinfo(hostname[0]!='\0'?hostname:NULL, portp,
-			  af, socktype, ipproto,
-			  (union sockaddr_union *)sa, salen,
-			  res_opts0, res_opts1))
-	  != STAT_OK) {
-	 Error("error resolving bind option");
-	 return STAT_NORETRY;
-      }	   
+
+      if (0) { 	/* for canonical reasons */
+	 ;
+#  if WITH_IP4 || WITH_IP6
+      } else if (af == AF_INET || af == AF_INET6) {
+       /* Set AI_PASSIVE, except when it is explicitly disabled */
+       ai_flags2[0] = ai_flags[0];
+       ai_flags2[1] = ai_flags[1];
+       if (!(ai_flags2[1] & AI_PASSIVE))
+	  ai_flags2[0] |= AI_PASSIVE;
+
+       if ((result =
+	      xioresolve(hostname[0]!='\0'?hostname:NULL, portp,
+			 af, socktype, ipproto,
+			 (union sockaddr_union *)sa, salen, ai_flags2))
+	     != STAT_OK) {
+	    Error("error resolving bind option");
+	    return STAT_NORETRY;
+       }
+#  endif /* WITH_IP4 || WITH_IP6 */
+#  if WITH_VSOCK
+     } else if (af == AF_VSOCK) {
+	 result = xioopt_vsock_bind((struct sockaddr_vm *)sa, hostname, bindp+1);
+	 if (result != STAT_OK)
+	    return result;
+#  endif /* WITH_VSOCK */
+     }
       break;
-#endif /* WITH_IP4 || WITH_IP6 */
+#endif /* WITH_IP4 || WITH_IP6 || WITH_VSOCK */
 
 #if WITH_UNIX
    case AF_UNIX:
       {
 	 bool abstract = (feats&2);
 	 bool tight = (feats&1);
+	 bool templatename = (feats&4);
 	 struct sockaddr_un *s_un = (struct sockaddr_un *)sa;
+	 if (templatename) {
+		int i = 0;
+		srandom(getpid());
+		for (; i < strlen(bindname); i++) {
+			if (bindname[i] == 'X') {
+				bindname[i] = 'a' + (char) (random() % ('z' - 'a'));
+			}
+		}
+	 }
 	 *salen = xiosetunix(af, s_un, bindname, abstract, tight);
       }
       break;
@@ -2952,863 +3455,839 @@ int retropt_bind(struct opt *opts,
    }
    return STAT_OK;
 }
+
+#if 0
+#if _WITH_IP4 || _WITH_IP6
+/* Looks for a bind option and, if found, calls xiogetaddrinfo and provides the
+   results list in bindlist.
+   returns STAT_OK if option exists and could be resolved,
+   STAT_NORETRY if option exists but had error,
+   or STAT_NOACTION if it does not exist */
+int retropt_bind_gai(struct opt *opts,
+	int af,
+	int socktype,
+	int ipproto,
+	struct addrinfo **bindlist,
+	int feats,	/* TCP etc: 1..address allowed,
+				    3..address and port allowed
+			*/
+	const int ai_flags[2])
+{
+
+   if (retropt_string(opts, OPT_BIND, &bindname) < 0) {
+      return STAT_NOACTION;
+   }
+   bindp = bindname;
+
+   switch (af) {
+
+#if WITH_IP4 || WITH_IP6
+   case AF_UNSPEC:
+#if WITH_IP4
+   case AF_INET:
+#endif
+#if WITH_IP6
+   case AF_INET6:
+#endif /*WITH_IP6 */
+      break;
+#endif /* WITH_IP4 || WITH_IP6 */
+
+   default:
+      Error1("bind: unknown address family %d", af);
+      return STAT_NORETRY;
+   }
+   return STAT_OK;
+}
+#endif /* _WITH_IP4 || _WITH_IP6 */
+#endif /* 0 */
+
 #endif /* _WITH_SOCKET */
 
 
-/* applies to fd all options belonging to phase */
-/* note: not all options can be applied this way (e.g. OFUNC_SPEC with PH_OPEN)
-   implemented are: OFUNC_FCNTL, OFUNC_SOCKOPT (probably not all types),
-   OFUNC_TERMIOS_FLAG, OFUNC_TERMIOS_PATTERN, and some OFUNC_SPEC */
-int applyopts(int fd, struct opt *opts, enum e_phase phase) {
-   struct opt *opt;
+int applyopt_seek32(
+	int fd,
+	struct opt *opt)
+{
+	if (Lseek(fd, opt->value.u_off, opt->desc->major) < 0) {
+		Error4("lseek(%d, "F_off", %ld): %s",
+		       fd, opt->value.u_off, opt->desc->major, strerror(errno));
+		return -1;
+	}
+	return 0;
+}
 
-   opt = opts; while (opt && opt->desc != ODESC_END) {
-      if (opt->desc == ODESC_DONE ||
-	  (phase != PH_ALL && opt->desc->phase != phase)) {
-	 ++opt; continue; }
-
-      if (opt->desc->func == OFUNC_SEEK32) {
-	 if (Lseek(fd, opt->value.u_off, opt->desc->major) < 0) {
-	    Error4("lseek(%d, "F_off", %d): %s",
-		   fd, opt->value.u_off, opt->desc->major, strerror(errno));
-	 }
 #if HAVE_LSEEK64
-      } else if (opt->desc->func == OFUNC_SEEK64) {
-
-	 /*! this depends on off64_t atomic type */
-	 if (Lseek64(fd, opt->value.u_off64, opt->desc->major) < 0) {
-	    Error4("lseek64(%d, "F_off64", %d): %s",
-		   fd, opt->value.u_off64, opt->desc->major, strerror(errno));
-	 }
+int applyopt_seek64(
+	int fd,
+	struct opt *opt)
+{
+	/*! this depends on off64_t atomic type */
+	if (Lseek64(fd, opt->value.u_off64, opt->desc->major) < 0) {
+		Error4("lseek64(%d, "F_off64", %ld): %s",
+		       fd, opt->value.u_off64, opt->desc->major,
+		       strerror(errno));
+		return -1;
+	}
+	return 0;
+}
 #endif /* HAVE_LSEEK64 */
 
-      } else if (opt->desc->func == OFUNC_FCNTL) {
-	 int flag;
+int applyopt_fcntl(
+	int fd,
+	struct opt *opt)
+{
+	int flag;
 
-	 /* retrieve existing flag setttings */
-	 if ((flag = Fcntl(fd, opt->desc->major-1)) < 0) {
-	    Error3("fcntl(%d, %d): %s",
-		   fd, opt->desc->major, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 } else {
-	    if (opt->value.u_bool) {
-	       flag |= opt->desc->minor;
-	    } else {
-	       flag &= ~opt->desc->minor;
-	    }
-	    if (Fcntl_l(fd, opt->desc->major, flag) < 0) {
-	       Error4("fcntl(%d, %d, %d): %s",
-		      fd, opt->desc->major, flag, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	 }
+	if (opt->desc->type == TYPE_BOOL) {
+	   /* Retrieve existing flag settings */
+	   if ((flag = Fcntl(fd, opt->desc->major-1)) < 0) {
+		Error3("fcntl(%d, %ld): %s",
+		       fd, opt->desc->major, strerror(errno));
+		return -1;
+	   }
+	   if (opt->value.u_bool) {
+	      flag |= opt->desc->minor;
+	   } else {
+	      flag &= ~opt->desc->minor;
+	   }
+	   if (Fcntl_i(fd, opt->desc->major, flag) < 0) {
+	      Error4("fcntl(%d, %ld, 0x%x): %s",
+		     fd, opt->desc->major, flag, strerror(errno));
+	      return -1;
+	   }
 
-      } else if (opt->desc->func == OFUNC_IOCTL) {
-	 if (Ioctl(fd, opt->desc->major, (void *)&opt->value) < 0) {
-	    Error4("ioctl(%d, 0x%x, %p): %s",
-		   fd, opt->desc->major, (void *)&opt->value, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
+	} else if (opt->desc->type == TYPE_INT) {
+	   if (Fcntl_i(fd, opt->desc->major, opt->value.u_int) < 0) {
+	      Error4("fcntl(%d, %ld, 0x%x): %s",
+		     fd, opt->desc->major, opt->value.u_int, strerror(errno));
+	      return -1;
+	   }
+	} else {
+	   Error2("applyopt_fcntl(\"%s\", ...): INTERNAL: type %d not implemented",
+		  opt->desc->defname, opt->desc->type);
+	   return -1;
+	}
+	return 0;
+}
 
-      } else if (opt->desc->func == OFUNC_IOCTL_MASK_LONG) {
-	 long val;
-	 int getreq = opt->desc->major;
-	 int setreq = opt->desc->minor;
-	 long mask  = opt->desc->arg3;
+int applyopt_ioctl(
+	int fd,
+	struct opt *opt)
+{
+	if (Ioctl(fd, opt->desc->major, (void *)&opt->value) < 0) {
+		Error4("ioctl(%d, 0x%lx, %p): %s",
+		       fd, opt->desc->major, (void *)&opt->value, strerror(errno));
+		return -1;
+	}
+	return 0;
+}
 
-	 if (Ioctl(fd, getreq, (void *)&val) < 0) {
-	    Error4("ioctl(%d, 0x%x, %p): %s",
-		   fd, opt->desc->major, (void *)&val, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-	 val &= ~mask;
-	 if (opt->value.u_bool)  val |= mask;
-	 if (Ioctl(fd, setreq, (void *)&val) < 0) {
-	    Error4("ioctl(%d, 0x%x, %p): %s",
-		   fd, opt->desc->major, (void *)&val, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
+int applyopt_ioctl_mask_long(
+	int fd,
+	struct opt *opt)
+{
+	long val;
+	int getreq = opt->desc->major;
+	int setreq = opt->desc->minor;
+	long mask  = opt->desc->arg3;
 
-      } else if (opt->desc->func == OFUNC_IOCTL_GENERIC) {
-	 switch (opt->desc->type) {
-	 case TYPE_INT:
-	    if (Ioctl(fd, opt->value.u_int, NULL) < 0) {
-	       Error3("ioctl(%d, 0x%x, NULL): %s",
-		      fd, opt->value.u_int, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case TYPE_INT_INT:
-	    if (Ioctl_int(fd, opt->value.u_int, opt->value2.u_int) < 0) {
-	       Error4("ioctl(%d, 0x%x, 0x%x): %s",
-		      fd, opt->value.u_int, opt->value2.u_int, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case TYPE_INT_INTP:
-	    if (Ioctl(fd, opt->value.u_int, (void *)&opt->value2.u_int) < 0) {
-	       Error4("ioctl(%d, 0x%x, %p): %s",
-		      fd, opt->value.u_int, (void *)&opt->value2.u_int, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case TYPE_INT_BIN:
-	    if (Ioctl(fd, opt->value.u_int, (void *)opt->value2.u_bin.b_data) < 0) {
-	       Error4("ioctl(%d, 0x%x, %p): %s",
-		      fd, opt->value.u_int, (void *)opt->value2.u_bin.b_data, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case TYPE_INT_STRING:
-	    if (Ioctl(fd, opt->value.u_int, (void *)opt->value2.u_string) < 0) {
-	       Error4("ioctl(%d, 0x%x, %p): %s",
-		      fd, opt->value.u_int, (void *)opt->value2.u_string, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 default:
-	    Error1("ioctl() data type %d not implemented",
-		   opt->desc->type);
-	 }
+	if (Ioctl(fd, getreq, (void *)&val) < 0) {
+		Error4("ioctl(%d, 0x%x, %p): %s",
+		       fd, getreq, (void *)&val, strerror(errno));
+		return -1;
+	}
+	val &= ~mask;
+	if (opt->value.u_bool)
+		val |= mask;
+	if (Ioctl(fd, setreq, (void *)&val) < 0) {
+		Error4("ioctl(%d, 0x%x, %p): %s",
+		       fd, setreq, (void *)&val, strerror(errno));
+		return -1;
+	}
+	return 0;
+}
+
+int applyopt_ioctl_generic(
+	int fd,
+	struct opt *opt)
+{
+	switch (opt->desc->type) {
+	case TYPE_INT:
+		if (Ioctl(fd, opt->value.u_int, NULL) < 0) {
+			Error3("ioctl(%d, 0x%x, NULL): %s",
+			       fd, opt->value.u_int, strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT_INT:
+		if (Ioctl_int(fd, opt->value.u_int, opt->value2.u_int) < 0) {
+			Error4("ioctl(%d, 0x%x, 0x%x): %s",
+			       fd, opt->value.u_int, opt->value2.u_int, strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT_INTP:
+		if (Ioctl(fd, opt->value.u_int, (void *)&opt->value2.u_int) < 0) {
+			Error4("ioctl(%d, 0x%x, %p): %s",
+			       fd, opt->value.u_int, (void *)&opt->value2.u_int, strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT_BIN:
+		if (Ioctl(fd, opt->value.u_int, (void *)opt->value2.u_bin.b_data) < 0) {
+			Error4("ioctl(%d, 0x%x, %p): %s",
+			       fd, opt->value.u_int, (void *)opt->value2.u_bin.b_data, strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT_STRING:
+		if (Ioctl(fd, opt->value.u_int, (void *)opt->value2.u_string) < 0) {
+			Error4("ioctl(%d, 0x%x, %p): %s",
+			       fd, opt->value.u_int, (void *)opt->value2.u_string, strerror(errno));
+			return -1;
+		}
+		break;
+	default:
+		Error3("%s(opt:%s) data type %d not implemented",
+		       __func__, opt->desc->defname, opt->desc->type);
+		return -1;
+	}
+	return 0;
+}
 
 #if _WITH_SOCKET
-      } else if (opt->desc->func == OFUNC_SOCKOPT) {
-	 if (0) {
-	    ;
+
+int applyopt_sockopt(
+	int fd,
+	struct opt *opt)
+{
 #if 0 && HAVE_STRUCT_LINGER
-	 } else if (opt->desc->optcode == OPT_SO_LINGER) {
-	    struct linger lingstru;
-	    lingstru.l_onoff = (opt->value.u_int>=0 ? 1 : 0);
-	    lingstru.l_linger = opt->value.u_int;
-	    if (Setsockopt(fd, opt->desc->major, opt->desc->minor, &lingstru,
-			   sizeof(lingstru)) < 0) {
-	       Error6("setsockopt(%d, %d, %d, {%d,%d}, "F_Zu,
-		      fd, opt->desc->major, opt->desc->minor, lingstru.l_onoff,
-		      lingstru.l_linger, sizeof(lingstru));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
+	if (opt->desc->optcode == OPT_SO_LINGER) {
+		struct linger lingstru;
+		lingstru.l_onoff = (opt->value.u_int>=0 ? 1 : 0);
+		lingstru.l_linger = opt->value.u_int;
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor, &lingstru,
+			       sizeof(lingstru)) < 0) {
+			Error6("setsockopt(%d, %d, %d, {%d,%d}, "F_Zu,
+			       fd, opt->desc->major, opt->desc->minor, lingstru.l_onoff,
+			       lingstru.l_linger, sizeof(lingstru));
+			return -1;
+		}
+	}
+	return 0;
 #endif /* HAVE_STRUCT_LINGER */
-	 } else {
-	    switch (opt->desc->type) {
-	    case TYPE_BIN:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      opt->value.u_bin.b_data, opt->value.u_bin.b_len)
-		   < 0) {
-		  Error6("setsockopt(%d, %d, %d, %p, "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 opt->value.u_bin.b_data, opt->value.u_bin.b_len,
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
-	    case TYPE_BOOL:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      &opt->value.u_bool, sizeof(opt->value.u_bool))
-		   < 0) {
-		  Error6("setsockopt(%d, %d, %d, {%d}, "F_Zu"): %s", fd,
-			 opt->desc->major, opt->desc->minor,
-			 opt->value.u_bool, sizeof(opt->value.u_bool),
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
-	    case TYPE_BYTE:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      &opt->value.u_byte, sizeof(uint8_t)) < 0) {
-		  Error6("setsockopt(%d, %d, %d, {%u}, "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 opt->value.u_byte, sizeof(uint8_t), strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
-	    case TYPE_INT:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      &opt->value.u_int, sizeof(int)) < 0) {
-		  Error6("setsockopt(%d, %d, %d, {%d}, "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 opt->value.u_int, sizeof(int), strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
-	    case TYPE_LONG:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      &opt->value.u_long, sizeof(long)) < 0) {
-		  Error6("setsockopt(%d, %d, %d, {%ld}, "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 opt->value.u_long, sizeof(long), strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
-	    case TYPE_STRING:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      opt->value.u_string,
-			      strlen(opt->value.u_string)+1) < 0) {
-		  Error6("setsockopt(%d, %d, %d, \"%s\", "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 opt->value.u_string, strlen(opt->value.u_string)+1,
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
-	    case TYPE_UINT:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      &opt->value.u_uint, sizeof(unsigned int)) < 0) {
-		  Error6("setsockopt(%d, %d, %d, {%u}, "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 opt->value.u_uint, sizeof(unsigned int),
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
-	    case TYPE_TIMEVAL:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      &opt->value.u_timeval, sizeof(struct timeval)) < 0) {
-		  Error7("setsockopt(%d, %d, %d, {%ld,%ld}, "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 opt->value.u_timeval.tv_sec, opt->value.u_timeval.tv_usec,
-			 sizeof(struct timeval), strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       break;
+
+	switch (opt->desc->type) {
+	case TYPE_BIN:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_bin.b_data, opt->value.u_bin.b_len)
+		    < 0) {
+			Error6("setsockopt(%d, %ld, %ld, %p, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_bin.b_data, opt->value.u_bin.b_len,
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_BOOL:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_bool, sizeof(opt->value.u_bool))
+		    < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {%d}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_bool, sizeof(opt->value.u_bool),
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_BYTE:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_byte, sizeof(uint8_t)) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {%u}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_byte, sizeof(uint8_t), strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_int, sizeof(int)) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {%d}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_int, sizeof(int), strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT_NULL:
+		if (opt->value2.u_bool &&
+		    Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_int, sizeof(int)) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {%d}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_int, sizeof(int), strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_LONG:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_long, sizeof(long)) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {%ld}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_long, sizeof(long), strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_STRING:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_string,
+			       strlen(opt->value.u_string)+1) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, \"%s\", "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_string, strlen(opt->value.u_string)+1,
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_UINT:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_uint, sizeof(unsigned int)) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {%u}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_uint, sizeof(unsigned int),
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_TIMEVAL:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_timeval, sizeof(struct timeval)) < 0) {
+			Error7("setsockopt(%d, %ld, %ld, {%ld,%ld}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       opt->value.u_timeval.tv_sec, opt->value.u_timeval.tv_usec,
+			       sizeof(struct timeval), strerror(errno));
+			return -1;
+		}
+		break;
 #if HAVE_STRUCT_LINGER
-	    case TYPE_LINGER:
-	       {
-		  struct linger lingstru;
-		  lingstru.l_onoff = (opt->value.u_linger.l_onoff>=0 ? 1 : 0);
-		  lingstru.l_linger = opt->value.u_linger.l_linger;
-		  if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-				 &lingstru, sizeof(lingstru)) < 0) {
-		     Error6("setsockopt(%d, %d, %d, {%d,%d}): %s",
-			    fd, opt->desc->major, opt->desc->minor,
-			    lingstru.l_onoff, lingstru.l_linger,
-			    strerror(errno));
-		     opt->desc = ODESC_ERROR; ++opt; continue;
-		  }
-	       }
-	       break;
+	case TYPE_LINGER:
+	{
+		struct linger lingstru;
+		lingstru.l_onoff = (opt->value.u_linger.l_onoff>=0 ? 1 : 0);
+		lingstru.l_linger = opt->value.u_linger.l_linger;
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &lingstru, sizeof(lingstru)) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {%d,%d}): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       lingstru.l_onoff, lingstru.l_linger,
+			       strerror(errno));
+			return -1;
+		}
+	}
+	break;
 #endif /* HAVE_STRUCT_LINGER */
-#if defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN)
-	    case TYPE_IP_MREQN:
-	       /* handled in applyopts_single */
-	       ++opt; continue;
+#if (WITH_IP4 || WITH_IP6) && ( defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN) )
+	case TYPE_IP_MREQN:
+		/* handled in applyopts_single */
+		break;
 #endif /* defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN) */
 
-	       /*! still many types missing; implement on demand */
-#if WITH_IP4
-	    case TYPE_IP4NAME:
-	       if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			      &opt->value.u_ip4addr, sizeof(opt->value.u_ip4addr)) < 0) {
-		  Error6("setsockopt(%d, %d, %d, {0x%x}, "F_Zu"): %s",
-			 fd, opt->desc->major, opt->desc->minor,
-			 *(uint32_t *)&opt->value.u_ip4addr, sizeof(opt->value.u_ip4addr),
-			 strerror(errno));
-	       }
-	       break;
-#endif /* defined(WITH_IP4) */
-	    default:
-#if !NDEBUG
-	       Error1("applyopts(): type %d not implemented",
-			    opt->desc->type);
-#else
-	       Warn1("applyopts(): type %d not implemented",
-			    opt->desc->type);
-#endif
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	 }
+#if defined(HAVE_STRUCT_GROUP_SOURCE_REQ)
+	case TYPE_GROUP_SOURCE_REQ:
+		/* handled in applyopts_single */
+		break;
+#endif /* defined(HAVE_STRUCT_GROUP_SOURCE_REQ) */
 
-      } else if (opt->desc->func == OFUNC_SOCKOPT_APPEND) {
-	 switch (opt->desc->type) {
-	    uint8_t data[256];
-	    socklen_t oldlen, newlen;
-	 case TYPE_BIN:
-	    oldlen = sizeof(data);
-	    if (Getsockopt(fd, opt->desc->major, opt->desc->minor,
-			   data, &oldlen)
-		< 0) {
-	       Error6("getsockopt(%d, %d, %d, %p, {"F_socklen"}): %s",
-		      fd, opt->desc->major, opt->desc->minor, data, oldlen,
-		      strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    memcpy(&data[oldlen], opt->value.u_bin.b_data,
-		   MIN(opt->value.u_bin.b_len, sizeof(data)-oldlen));
-	    newlen = oldlen + MIN(opt->value.u_bin.b_len, sizeof(data)-oldlen);
-	    if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
-			   data, newlen)
-		< 0) {
-	       Error6("setsockopt(%d, %d, %d, %p, %d): %s",
-		      fd, opt->desc->major, opt->desc->minor, data, newlen,
-		      strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 default:
-	    Error2("internal: option \"%s\": unimplemented type %d",
-		   opt->desc->defname, opt->desc->type);
-	    break;
-	 }
-      } else if (opt->desc->func == OFUNC_SOCKOPT_GENERIC) {
-	 switch (opt->desc->type) {
-	 case TYPE_INT_INT_INT:
-	    if (Setsockopt(fd, opt->value.u_int, opt->value2.u_int,
-			   &opt->value3.u_int, sizeof(int)) < 0) {
-	       Error6("setsockopt(%d, %d, %d, {%d}, "F_Zu"): %s",
-		      fd, opt->value.u_int, opt->value2.u_int,
-		      opt->value3.u_int, sizeof(int), strerror(errno));
-	    }
-	    break;
-	 case TYPE_INT_INT_BIN:
-	    if (Setsockopt(fd, opt->value.u_int, opt->value2.u_int,
-			   opt->value3.u_bin.b_data, opt->value3.u_bin.b_len) < 0) {
-	       Error5("setsockopt(%d, %d, %d, {...}, "F_Zu"): %s",
-		      fd, opt->value.u_int, opt->value2.u_int,
-		      opt->value3.u_bin.b_len, strerror(errno));
-	    }
-	    break;
-	 case TYPE_INT_INT_STRING:
-	    if (Setsockopt(fd, opt->value.u_int, opt->value2.u_int,
-			   opt->value3.u_string,
-			   strlen(opt->value3.u_string)+1) < 0) {
-	       Error6("setsockopt(%d, %d, %d, \"%s\", "F_Zu"): %s",
-		      fd, opt->value.u_int, opt->value2.u_int,
-		      opt->value3.u_string, strlen(opt->value3.u_string)+1,
-		      strerror(errno));
-	    }
-	    break;
-	 default:
-	    Error1("setsockopt() data type %d not implemented",
-		   opt->desc->type);
-	 }
+		/*! still many types missing; implement on demand */
+#if WITH_IP4
+	case TYPE_IP4NAME:
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       &opt->value.u_ip4addr, sizeof(opt->value.u_ip4addr)) < 0) {
+			Error6("setsockopt(%d, %ld, %ld, {0x%x}, "F_Zu"): %s",
+			       fd, opt->desc->major, opt->desc->minor,
+			       *(uint32_t *)&opt->value.u_ip4addr, sizeof(opt->value.u_ip4addr),
+			       strerror(errno));
+			return -1;
+		}
+		break;
+#endif /* defined(WITH_IP4) */
+	default:
+#if !NDEBUG
+		Error3("%s(opt:\"%s\"): type %d no implemented",
+		      __func__, opt->desc->defname, opt->desc->type);
+#else
+		Warn3("%s(opt:\"%s\"): type %d no implemented",
+		      __func__, opt->desc->defname, opt->desc->type);
+#endif
+		return -1;
+	}
+	return 0;
+}
+
+/* Appends the provided data to the current value of this sockopt.
+   Used (e.g.) for IP_OPTIONS.
+*/
+int applyopt_sockopt_append(
+	int fd,
+	struct opt *opt)
+{
+	switch (opt->desc->type) {
+		uint8_t data[256];
+		socklen_t oldlen, newlen;
+	case TYPE_BIN:
+		oldlen = sizeof(data);
+		if (Getsockopt(fd, opt->desc->major, opt->desc->minor,
+			       data, &oldlen)
+		    < 0) {
+			Error6("getsockopt(%d, %ld, %ld, %p, {"F_socklen"}): %s",
+			       fd, opt->desc->major, opt->desc->minor, data, oldlen,
+			       strerror(errno));
+			return -1;
+		}
+		memcpy(&data[oldlen], opt->value.u_bin.b_data,
+		       MIN(opt->value.u_bin.b_len, sizeof(data)-oldlen));
+		newlen = oldlen + MIN(opt->value.u_bin.b_len, sizeof(data)-oldlen);
+		if (Setsockopt(fd, opt->desc->major, opt->desc->minor,
+			       data, newlen)
+		    < 0) {
+			Error6("setsockopt(%d, %ld, %ld, %p, %d): %s",
+			       fd, opt->desc->major, opt->desc->minor, data, newlen,
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	default:
+		Error2("internal: option \"%s\": unimplemented type %d",
+		       opt->desc->defname, opt->desc->type);
+		break;
+	}
+	return 0;
+}
+
+int applyopt_sockopt_generic(
+	int fd,
+	struct opt *opt)
+{
+	switch (opt->desc->type) {
+	case TYPE_INT_INT_INT:
+		if (Setsockopt(fd, opt->value.u_int, opt->value2.u_int,
+			       &opt->value3.u_int, sizeof(int)) < 0) {
+			Error6("setsockopt(%d, %d, %d, {%d}, "F_Zu"): %s",
+			       fd, opt->value.u_int, opt->value2.u_int,
+			       opt->value3.u_int, sizeof(int), strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT_INT_BIN:
+		if (Setsockopt(fd, opt->value.u_int, opt->value2.u_int,
+			       opt->value3.u_bin.b_data, opt->value3.u_bin.b_len) < 0) {
+			Error5("setsockopt(%d, %d, %d, {...}, "F_Zu"): %s",
+			       fd, opt->value.u_int, opt->value2.u_int,
+			       opt->value3.u_bin.b_len, strerror(errno));
+			return -1;
+		}
+		break;
+	case TYPE_INT_INT_STRING:
+		if (Setsockopt(fd, opt->value.u_int, opt->value2.u_int,
+			       opt->value3.u_string,
+			       strlen(opt->value3.u_string)+1) < 0) {
+			Error6("setsockopt(%d, %d, %d, \"%s\", "F_Zu"): %s",
+			       fd, opt->value.u_int, opt->value2.u_int,
+			       opt->value3.u_string, strlen(opt->value3.u_string)+1,
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	default:
+		Error3("%s(opt:\"%s\"): INTERNAL: data type %d not implemented",
+		       __func__, opt->desc->defname, opt->desc->type);
+		return -1;
+	}
+	return 0;
+}
+
 #endif /* _WITH_SOCKET */
-	 
+
 #if HAVE_FLOCK
-      } else if (opt->desc->func == OFUNC_FLOCK) {
-	 if (Flock(fd, opt->desc->major) < 0) {
-	    Error3("flock(%d, %d): %s",
-		   fd, opt->desc->major, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
+int applyopt_flock(
+	int fd,
+	struct opt *opt)
+{
+	if (Flock(fd, opt->desc->major) < 0) {
+		Error3("flock(%d, %ld): %s",
+		       fd, opt->desc->major, strerror(errno));
+		return -1;
+	}
+	return 0;
+}
 #endif /* defined(HAVE_FLOCK) */
 
-      } else if (opt->desc->func == OFUNC_SPEC ||
-		 opt->desc->func == OFUNC_FLAG) {
-	 switch (opt->desc->optcode) {
-	 case OPT_USER:
-	 case OPT_USER_LATE:
-	    if (Fchown(fd, opt->value.u_uidt, -1) < 0) {
-	       Error3("fchown(%d, "F_uid", -1): %s",
-		      fd, opt->value.u_uidt, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case OPT_GROUP:
-	 case OPT_GROUP_LATE:
-	    if (Fchown(fd, -1, opt->value.u_gidt) < 0) {
-	       Error3("fchown(%d, -1, "F_gid"): %s",
-		      fd, opt->value.u_gidt, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case OPT_PERM:
-	 case OPT_PERM_LATE:
-	    if (Fchmod(fd, opt->value.u_modet) < 0) {
-	       Error3("fchmod(%d, %u): %s",
-		      fd, opt->value.u_modet, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case OPT_FTRUNCATE32:
-	    if (Ftruncate(fd, opt->value.u_off) < 0) {
-	       Error3("ftruncate(%d, "F_off"): %s",
-		      fd, opt->value.u_off, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
+/* Applies an option that needs handling specific to its OPT_* setting.
+   Does not overwrite the option instance with ODESC_DONE or ODESC_ERROR,
+   instead:
+   Returns 0 if option was just applied (caller has to ODESC_DONE);
+   returns -1 if a problem occurred (caller has to ODESC_ERROR);
+   returns 1 if the instance has to be kept, this happens when the option desc has
+   been overwritten to, e.g., undo the option in a later phase. */
+int applyopt_spec(
+	struct single *sfd,
+	int fd,
+	struct opt *opt)
+{
+	if (fd < 0 && sfd != NULL)
+		fd = sfd->fd;
+
+	switch (opt->desc->optcode) {
+	case OPT_USER:
+	case OPT_USER_LATE:
+		if (Fchown(fd, opt->value.u_uidt, -1) < 0) {
+			Error3("fchown(%d, "F_uid", -1): %s",
+			       fd, opt->value.u_uidt, strerror(errno));
+			return -1;
+		}
+		break;
+	case OPT_GROUP:
+	case OPT_GROUP_LATE:
+		if (Fchown(fd, -1, opt->value.u_gidt) < 0) {
+			Error3("fchown(%d, -1, "F_gid"): %s",
+			       fd, opt->value.u_gidt, strerror(errno));
+			return -1;
+		}
+		break;
+	case OPT_PERM:
+	case OPT_PERM_LATE:
+		if (Fchmod(fd, opt->value.u_modet) < 0) {
+			Error3("fchmod(%d, %u): %s",
+			       fd, opt->value.u_modet, strerror(errno));
+			return -1;
+		}
+		break;
+	case OPT_FTRUNCATE32:
+		if (Ftruncate(fd, opt->value.u_off) < 0) {
+			Error3("ftruncate(%d, "F_off"): %s",
+			       fd, opt->value.u_off, strerror(errno));
+			return -1;
+		}
+		break;
 #if HAVE_FTRUNCATE64
-	 case OPT_FTRUNCATE64:
-	    if (Ftruncate64(fd, opt->value.u_off64) < 0) {
-	       Error3("ftruncate64(%d, "F_off64"): %s",
-		      fd, opt->value.u_off64, strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
+	case OPT_FTRUNCATE64:
+		if (Ftruncate64(fd, opt->value.u_off64) < 0) {
+			Error3("ftruncate64(%d, "F_off64"): %s",
+			       fd, opt->value.u_off64, strerror(errno));
+			return -1;
+		}
 #endif /* HAVE_FTRUNCATE64 */
-	    break; 
-	 case OPT_F_SETLK_RD:
-	 case OPT_F_SETLK_WR:
-	 case OPT_F_SETLKW_RD:
-	 case OPT_F_SETLKW_WR:
-	    {
-	       struct flock l;	/* Linux: <asm/fcntl.h> */
-	       l.l_type   = opt->desc->minor;
-	       l.l_whence = SEEK_SET;
-	       l.l_start  = 0;
-	       l.l_len    = LONG_MAX;
-	       l.l_pid    = 0;	/* hope this uses our current process */
-	       if (Fcntl_lock(fd, opt->desc->major, &l) < 0) {
-		  Error3("fcntl(%d, %d, {type=F_WRLCK,whence=SEEK_SET,start=0,len=LONG_MAX,pid=0}): %s", fd, opt->desc->major, strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	    }
-	    break; 
-	 case OPT_SETUID_EARLY:
-	 case OPT_SETUID:
-	    if (Setuid(opt->value.u_uidt) < 0) {
-	       Error2("setuid("F_uid"): %s", opt->value.u_uidt,
-		      strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case OPT_SETGID_EARLY:
-	 case OPT_SETGID:
-	    if (Setgid(opt->value.u_gidt) < 0) {
-	       Error2("setgid("F_gid"): %s", opt->value.u_gidt,
-		      strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    break;
-	 case OPT_SUBSTUSER_EARLY:
-	 case OPT_SUBSTUSER:
-	    {
-	       struct passwd *pwd;
-	       if ((pwd = getpwuid(opt->value.u_uidt)) == NULL) {
-		  Error1("getpwuid("F_uid"): no such user",
-			 opt->value.u_uidt);
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       if (Initgroups(pwd->pw_name, pwd->pw_gid) < 0) {
-		  Error3("initgroups(%s, "F_gid"): %s",
-			 pwd->pw_name, pwd->pw_gid, strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       if (Setgid(pwd->pw_gid) < 0) {
-		  Error2("setgid("F_gid"): %s", pwd->pw_gid,
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       if (Setuid(opt->value.u_uidt) < 0) {
-		  Error2("setuid("F_uid"): %s", opt->value.u_uidt,
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
+		break;
+	case OPT_F_SETLK_RD:
+	case OPT_F_SETLK_WR:
+	case OPT_F_SETLKW_RD:
+	case OPT_F_SETLKW_WR:
+	{
+		struct flock l;	/* Linux: <asm/fcntl.h> */
+		l.l_type   = opt->desc->minor;
+		l.l_whence = SEEK_SET;
+		l.l_start  = 0;
+		l.l_len    = LONG_MAX;
+		l.l_pid    = 0;	/* hope this uses our current process */
+		if (Fcntl_lock(fd, opt->desc->major, &l) < 0) {
+			Error3("fcntl(%d, %ld, {type=F_WRLCK,whence=SEEK_SET,start=0,len=LONG_MAX,pid=0}): %s", fd, opt->desc->major, strerror(errno));
+			return -1;
+		}
+	}
+	break;
+	case OPT_SETUID_EARLY:
+	case OPT_SETUID:
+		if (Setuid(opt->value.u_uidt) < 0) {
+			Error2("setuid("F_uid"): %s", opt->value.u_uidt,
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	case OPT_SETGID_EARLY:
+	case OPT_SETGID:
+		if (Setgid(opt->value.u_gidt) < 0) {
+			Error2("setgid("F_gid"): %s", opt->value.u_gidt,
+			       strerror(errno));
+			return -1;
+		}
+		break;
+	case OPT_SUBSTUSER_EARLY:
+	case OPT_SUBSTUSER:
+	{
+		struct passwd *pwd;
+		if ((pwd = getpwuid(opt->value.u_uidt)) == NULL) {
+			if (errno != 0)
+				Error2("getpwuid("F_uid"): %s",
+				       opt->value.u_uidt, strerror(errno));
+			else
+				Error1("getpwuid("F_uid"): no such user",
+				       opt->value.u_uidt);
+			return -1;
+		}
+		if (Initgroups(pwd->pw_name, pwd->pw_gid) < 0) {
+			Error3("initgroups(%s, "F_gid"): %s",
+			       pwd->pw_name, pwd->pw_gid, strerror(errno));
+			return -1;
+		}
+		if (Setgid(pwd->pw_gid) < 0) {
+			Error2("setgid("F_gid"): %s", pwd->pw_gid,
+			       strerror(errno));
+			return -1;
+		}
+		if (Setuid(opt->value.u_uidt) < 0) {
+			Error2("setuid("F_uid"): %s", opt->value.u_uidt,
+			       strerror(errno));
+			return -1;
+		}
 #if 1
-	       if (setenv("USER", pwd->pw_name, 1) < 0)
-		  Error1("setenv(\"USER\", \"%s\", 1): insufficient space",
-			 pwd->pw_name);
-	       if (setenv("LOGNAME", pwd->pw_name, 1) < 0)
-		  Error1("setenv(\"LOGNAME\", \"%s\", 1): insufficient space",
-			 pwd->pw_name);
-	       if (setenv("HOME", pwd->pw_dir, 1) < 0)
-		  Error1("setenv(\"HOME\", \"%s\", 1): insufficient space",
-			 pwd->pw_dir);
-	       if (setenv("SHELL", pwd->pw_shell, 1) < 0)
-		  Error1("setenv(\"SHELL\", \"%s\", 1): insufficient space",
-			 pwd->pw_shell);
+		if (setenv("USER", pwd->pw_name, 1) < 0) {
+			Error1("setenv(\"USER\", \"%s\", 1): insufficient space",
+			       pwd->pw_name);
+			return -1;
+		}
+		if (setenv("LOGNAME", pwd->pw_name, 1) < 0) {
+			Error1("setenv(\"LOGNAME\", \"%s\", 1): insufficient space",
+			       pwd->pw_name);
+			return -1;
+		}
+		if (setenv("HOME", pwd->pw_dir, 1) < 0) {
+			Error1("setenv(\"HOME\", \"%s\", 1): insufficient space",
+			       pwd->pw_dir);
+			return -1;
+		}
+		if (setenv("SHELL", pwd->pw_shell, 1) < 0) {
+			Error1("setenv(\"SHELL\", \"%s\", 1): insufficient space",
+			       pwd->pw_shell);
+			return -1;
+		}
 #endif
-	    }
-	    break;
+	}
+	break;
 #if defined(HAVE_SETGRENT) && defined(HAVE_GETGRENT) && defined(HAVE_ENDGRENT)
-	 case OPT_SUBSTUSER_DELAYED:
-	    {
-	       struct passwd *pwd;
+	case OPT_SUBSTUSER_DELAYED:
+	{
+		struct passwd *pwd;
 
-	       if ((pwd = getpwuid(opt->value.u_uidt)) == NULL) {
-		  Error1("getpwuid("F_uid"): no such user",
-			 opt->value.u_uidt);
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       delayeduser_uid = opt->value.u_uidt;
-	       delayeduser_gid = pwd->pw_gid;
-	       if ((delayeduser_name = strdup(pwd->pw_name)) == NULL) {
-		  Error1("strdup("F_Zu"): out of memory",
-			 strlen(pwd->pw_name)+1);
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       if ((delayeduser_dir = strdup(pwd->pw_dir)) == NULL) {
-		  Error1("strdup("F_Zu"): out of memory",
-			 strlen(pwd->pw_dir)+1);
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       if ((delayeduser_shell = strdup(pwd->pw_shell)) == NULL) {
-		  Error1("strdup("F_Zu"): out of memory",
-			 strlen(pwd->pw_shell)+1);
-		  opt->desc = ODESC_ERROR; ++opt; continue;
-	       }
-	       /* function to get all supplementary groups of user */
-	       delayeduser_ngids = sizeof(delayeduser_gids)/sizeof(gid_t);
-	       getusergroups(delayeduser_name, delayeduser_gids,
-			     &delayeduser_ngids);
-	       delayeduser = true;
-	    }
-	    break;
+		if ((pwd = getpwuid(opt->value.u_uidt)) == NULL) {
+			Error1("getpwuid("F_uid"): no such user",
+			       opt->value.u_uidt);
+			return -1;
+		}
+		delayeduser_uid = opt->value.u_uidt;
+		delayeduser_gid = pwd->pw_gid;
+		if ((delayeduser_name = strdup(pwd->pw_name)) == NULL) {
+			Error1("strdup("F_Zu"): out of memory",
+			       strlen(pwd->pw_name)+1);
+			return -1;
+		}
+		if ((delayeduser_dir = strdup(pwd->pw_dir)) == NULL) {
+			Error1("strdup("F_Zu"): out of memory",
+			       strlen(pwd->pw_dir)+1);
+			return -1;
+		}
+		if ((delayeduser_shell = strdup(pwd->pw_shell)) == NULL) {
+			Error1("strdup("F_Zu"): out of memory",
+			       strlen(pwd->pw_shell)+1);
+			return -1;
+		}
+		/* function to get all supplementary groups of user */
+		delayeduser_ngids = sizeof(delayeduser_gids)/sizeof(gid_t);
+		getusergroups(delayeduser_name, delayeduser_gids,
+			      &delayeduser_ngids);
+		delayeduser = true;
+	}
+	break;
 #endif
-	 case OPT_CHROOT_EARLY:
-	 case OPT_CHROOT:
-	    if (Chroot(opt->value.u_string) < 0) {
-	       Error2("chroot(\"%s\"): %s", opt->value.u_string,
-		      strerror(errno));
-	       opt->desc = ODESC_ERROR; ++opt; continue;
-	    }
-	    if (Chdir("/") < 0) {
-	       Error1("chdir(\"/\"): %s", strerror(errno));
-	    }
-	    break;
-	 case OPT_SETSID:
-	    if (Setsid() < 0) {
-	       Warn1("setsid(): %s", strerror(errno));
-	       if (Setpgid(getpid(), getppid()) < 0) {
-		  Warn3("setpgid(%d, %d): %s",
-			getpid(), getppid(), strerror(errno));
-	       } else {
-		  if (Setsid() < 0) {
-		     Error1("setsid(): %s", strerror(errno));
-		  }		  
-	       }
-	    }
-	    break;
-	 case OPT_SETPGID:
-	    if (Setpgid(0, opt->value.u_int) < 0) {
-	       Warn2("setpgid(0, "F_pid"): %s",
-		     opt->value.u_int, strerror(errno));
-	    }
-	    break;
-	 case OPT_TIOCSCTTY:
-	    {
-	       int mytty;
-	       /* this code idea taken from ssh/pty.c: make pty controlling term. */
-	       if ((mytty = Open("/dev/tty", O_NOCTTY, 0640)) < 0) {
-		  Warn1("open(\"/dev/tty\", O_NOCTTY, 0640): %s", strerror(errno));
-	       } else {
-		  /*0 Info1("open(\"/dev/tty\", O_NOCTTY, 0640) -> %d", mytty);*/
+	case OPT_CHROOT_EARLY:
+	case OPT_CHROOT:
+		if (Chroot(opt->value.u_string) < 0) {
+			Error2("chroot(\"%s\"): %s", opt->value.u_string,
+			       strerror(errno));
+			return -1;
+		}
+		if (Chdir("/") < 0) {
+			Error1("chdir(\"/\"): %s", strerror(errno));
+			return -1;
+		}
+		break;
+	case OPT_SETSID:
+		if (Setsid() < 0) {
+			Warn1("setsid(): %s", strerror(errno));
+			if (Setpgid(getpid(), getppid()) < 0) {
+				Warn3("setpgid(%d, %d): %s",
+				      getpid(), getppid(), strerror(errno));
+			} else {
+				if (Setsid() < 0) {
+					Error1("setsid(): %s", strerror(errno));
+					return -1;
+				}
+			}
+		}
+		break;
+	case OPT_SETPGID:
+		if (Setpgid(0, opt->value.u_int) < 0) {
+			Warn2("setpgid(0, "F_pid"): %s",
+			      opt->value.u_int, strerror(errno));
+		}
+		break;
+	case OPT_TIOCSCTTY:
+	{
+		int mytty;
+		/* this code idea taken from ssh/pty.c: make pty controlling term. */
+		if ((mytty = Open("/dev/tty", O_NOCTTY, 0640)) < 0) {
+			Info1("open(\"/dev/tty\", O_NOCTTY, 0640): %s", strerror(errno));
+		} else {
+			/*0 Info1("open(\"/dev/tty\", O_NOCTTY, 0640) -> %d", mytty);*/
 #ifdef TIOCNOTTY
-		  if (Ioctl(mytty, TIOCNOTTY, NULL) < 0) {
-		     Warn2("ioctl(%d, TIOCNOTTY, NULL): %s",
-			   mytty, strerror(errno));
-		  }
+			if (Ioctl(mytty, TIOCNOTTY, NULL) < 0) {
+				Warn2("ioctl(%d, TIOCNOTTY, NULL): %s",
+				      mytty, strerror(errno));
+			}
 #endif
-		  if (Close(mytty) < 0) {
-		     Info2("close(%d): %s",
-			   mytty, strerror(errno));
-		  }
-	       }
+			if (Close(mytty) < 0) {
+				Info2("close(%d): %s",
+				      mytty, strerror(errno));
+			}
+		}
 #ifdef TIOCSCTTY
-	       if (Ioctl(fd, TIOCSCTTY, NULL) < 0) {
-		  Warn2("ioctl(%d, TIOCSCTTY, NULL): %s", fd, strerror(errno));
-	       }
+		if (Ioctl(fd, TIOCSCTTY, NULL) < 0) {
+			Warn2("ioctl(%d, TIOCSCTTY, NULL): %s", fd, strerror(errno));
+		}
 #endif
-	       if (Tcsetpgrp(0, getpid()) < 0) {
-		  Warn2("tcsetpgrp("F_pid"): %s", getpid(), strerror(errno));
-	       }
-	    }
-	    break;
+		if (Tcsetpgrp(0, getpid()) < 0) {
+			Warn2("tcsetpgrp("F_pid"): %s", getpid(), strerror(errno));
+		}
+	}
+	break;
 
-	 default: Error1("applyopts(): option \"%s\" not implemented",
-			 opt->desc->defname);
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
+#if _WITH_SOCKET
+#if WITH_IP4 && (defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN))
+	 case OPT_IP_ADD_MEMBERSHIP:
+	    return xioapply_ip_add_membership(sfd, opt);
+#endif /* WITH_IP4 && (defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN)) */
+
+#if WITH_IP4 && defined(HAVE_STRUCT_IP_MREQ_SOURCE) && defined(IP_ADD_SOURCE_MEMBERSHIP)
+	 case OPT_IP_ADD_SOURCE_MEMBERSHIP:
+	    return xioapply_ip_add_source_membership(sfd, opt);
+#endif /* WITH_IP4 && defined(HAVE_STRUCT_IP_MREQ_SOURCE) && defined(IP_ADD_SOURCE_MEMBERSHIP) */
+
+#if WITH_IP6 && defined(HAVE_STRUCT_IPV6_MREQ)
+	 case OPT_IPV6_JOIN_GROUP:
+	    return xioapply_ipv6_join_group(sfd, opt);
+#endif /* WITH_IP6 && defined(HAVE_STRUCT_IPV6_MREQ) */
+
+#if WITH_IP6 && defined(HAVE_STRUCT_GROUP_SOURCE_REQ)
+	 case OPT_IPV6_JOIN_SOURCE_GROUP:
+	    return xioapply_ip6_join_source_group(sfd, opt);
+#endif /* WITH_IP6 && defined(HAVE_STRUCT_IPV6_MREQ) */
+#endif /* _WITH_SOCKET */
+
+	default: Error1("applyopt_spec(opt:%s): INTERNAL option not implemented",
+			opt->desc->defname);
+		return -1;
+	}
+	return 0;
+}
 
 #if WITH_TERMIOS
-      } else if (opt->desc->func == OFUNC_TERMIOS_FLAG) {
-#if 0
-	 union {
-	    struct termios termarg;
-	    tcflag_t flags[4];
-	 } tdata;
-	 if (Tcgetattr(fd, &tdata.termarg) < 0) {
-	    Error3("tcgetattr(%d, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-	 if (opt->value.u_bool) {
-	    tdata.flags[opt->desc->major] |= opt->desc->minor;
-	 } else {
-	    tdata.flags[opt->desc->major] &= ~opt->desc->minor;
-	 }
-	 if (Tcsetattr(fd, TCSADRAIN, &tdata.termarg) < 0) {
-	    Error3("tcsetattr(%d, TCSADRAIN, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-#else
-	 if (xiotermiosflag_applyopt(fd, opt) < 0) {
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-#endif
-
-      } else if (opt->desc->func == OFUNC_TERMIOS_VALUE) {
-	 union {
-	    struct termios termarg;
-	    tcflag_t flags[4];
-	 } tdata;
+int applyopts_termios_value(
+	int fd,
+	struct opt *opt)
+{
 	 if (((opt->value.u_uint << opt->desc->arg3) & opt->desc->minor) !=
 	     (opt->value.u_uint << opt->desc->arg3)) {
 	    Error2("option %s: invalid value %u",
 		   opt->desc->defname, opt->value.u_uint);
-	    opt->desc = ODESC_ERROR; ++opt; continue;
+	    return -1;
 	 }
-	 if (Tcgetattr(fd, &tdata.termarg) < 0) {
-	    Error3("tcgetattr(%d, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
+	 if (xiotermios_value(fd, opt->desc->major, opt->desc->minor,
+			      (opt->value.u_uint << opt->desc->arg3) & opt->desc->minor) < 0) {
+	    return -1;
 	 }
-
-	 tdata.flags[opt->desc->major] &= ~opt->desc->minor;
-	 tdata.flags[opt->desc->major] |=
-	    ((opt->value.u_uint << opt->desc->arg3) & opt->desc->minor);
-	 if (Tcsetattr(fd, TCSADRAIN, &tdata.termarg) < 0) {
-	    Error3("tcsetattr(%d, TCSADRAIN, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-
-      } else if (opt->desc->func == OFUNC_TERMIOS_PATTERN) {
-	 union {
-	    struct termios termarg;
-	    tcflag_t flags[4];
-	 } tdata;
-	 if (Tcgetattr(fd, &tdata.termarg) < 0) {
-	    Error3("tcgetattr(%d, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-	 tdata.flags[opt->desc->major] &= ~opt->desc->arg3;
-	 tdata.flags[opt->desc->major] |= opt->desc->minor;
-	 if (Tcsetattr(fd, TCSADRAIN, &tdata.termarg) < 0) {
-	    Error3("tcsetattr(%d, TCSADRAIN, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR;++opt;  continue;
-	 }
-
-      } else if (opt->desc->func == OFUNC_TERMIOS_CHAR) {
-	 struct termios termarg;
-	 if (Tcgetattr(fd, &termarg) < 0) {
-	    Error3("tcgetattr(%d, %p): %s",
-		   fd, &termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-	 termarg.c_cc[opt->desc->major] = opt->value.u_byte;
-	 if (Tcsetattr(fd, TCSADRAIN, &termarg) < 0) {
-	    Error3("tcsetattr(%d, TCSADRAIN, %p): %s",
-		   fd, &termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-
-#ifdef HAVE_TERMIOS_ISPEED
-      } else if (opt->desc->func == OFUNC_TERMIOS_SPEED) {
-	 union {
-	    struct termios termarg;
-	    speed_t speeds[sizeof(struct termios)/sizeof(speed_t)];
-	 } tdata;
-	 if (Tcgetattr(fd, &tdata.termarg) < 0) {
-	    Error3("tcgetattr(%d, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-	 tdata.speeds[opt->desc->major] = opt->value.u_uint;
-	 if (Tcsetattr(fd, TCSADRAIN, &tdata.termarg) < 0) {
-	    Error3("tcsetattr(%d, TCSADRAIN, %p): %s",
-		   fd, &tdata.termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-#endif /* HAVE_TERMIOS_ISPEED */
-
-      } else if (opt->desc->func == OFUNC_TERMIOS_SPEC) {
-	 struct termios termarg;
-	 if (Tcgetattr(fd, &termarg) < 0) {
-	    Error3("tcgetattr(%d, %p): %s",
-		   fd, &termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-	 switch (opt->desc->optcode) {
-	 case OPT_RAW:
-	    termarg.c_iflag &=
-	      ~(IGNBRK|BRKINT|IGNPAR|PARMRK|INPCK|ISTRIP|INLCR|IGNCR|ICRNL|IXON|IXOFF
-#ifdef IUCLC
-		|IUCLC
-#endif
-		|IXANY|IMAXBEL);
-	    termarg.c_iflag |= (0);
-	    termarg.c_oflag &= ~(OPOST);
-	    termarg.c_oflag |= (0);
-	    termarg.c_cflag &= ~(0);
-	    termarg.c_cflag |= (0);
-	    termarg.c_lflag &= ~(ISIG|ICANON
-#ifdef XCASE
-				 |XCASE
-#endif
-				 );
-	    termarg.c_lflag |= (0);
-	    termarg.c_cc[VMIN] = 1;
-	    termarg.c_cc[VTIME] = 0;
-	    break;
-	 case OPT_TERMIOS_RAWER:
-	    termarg.c_iflag = 0;
-	    termarg.c_oflag = 0;
-	    termarg.c_lflag = 0;
-	    termarg.c_cflag = (CS8);
-	    termarg.c_cc[VMIN] = 1;
-	    termarg.c_cc[VTIME] = 0;
-	    break;
-	 case OPT_SANE:
-	    /* cread -ignbrk brkint  -inlcr  -igncr  icrnl
-              -ixoff  -iuclc  -ixany  imaxbel opost -olcuc -ocrnl
-              onlcr -onocr -onlret -ofill -ofdel nl0 cr0 tab0 bs0
-              vt0 ff0 isig icanon iexten echo echoe echok -echonl
-              -noflsh -xcase -tostop -echoprt echoctl echoke, and
-              also  sets  all special characters to their default
-              values.
-*/
-	    termarg.c_iflag &= ~(IGNBRK|INLCR|IGNCR|IXOFF
-#ifdef IUCLC
-				 |IUCLC
-#endif
-				 |IXANY);
-	    termarg.c_iflag |= (BRKINT|ICRNL|IMAXBEL);
-	    termarg.c_oflag &= ~(0	/* for canonical reasons */
-#ifdef OLCUC
-				 |OLCUC
-#endif
-#ifdef OCRNL
-				 |OCRNL
-#endif
-#ifdef ONOCR
-				 |ONOCR
-#endif
-#ifdef ONLRET
-				 |ONLRET
-#endif
-#ifdef OFILL
-				 |OFILL
-#endif
-#ifdef OFDEL
-				 |OFDEL
-#endif
-#ifdef NLDLY
-				 |NLDLY
-#endif
-#ifdef CRDLY
-				 |CRDLY
-#endif
-#ifdef TABDLY
-				 |TABDLY
-#endif
-#ifdef BSDLY
-				 |BSDLY
-#endif
-#ifdef VTDLY
-				 |VTDLY
-#endif
-#ifdef FFDLY
-				 |FFDLY
-#endif
-				 );
-	    termarg.c_oflag |= (OPOST|ONLCR
-#ifdef NL0
-				|NL0
-#endif
-#ifdef CR0
-				|CR0
-#endif
-#ifdef TAB0
-				|TAB0
-#endif
-#ifdef BS0
-				|BS0
-#endif
-#ifdef VT0
-				|VT0
-#endif
-#ifdef FF0
-				|FF0
-#endif
-				);
-	    termarg.c_cflag &= ~(0);
-	    termarg.c_cflag |= (CREAD);
-	    termarg.c_lflag &= ~(ECHONL|NOFLSH
-#ifdef XCASE
-				 |XCASE
-#endif
-				 |TOSTOP
-#ifdef ECHOPRT
-				 |ECHOPRT
-#endif
-				 );
-	    termarg.c_lflag |= (ISIG|ICANON|IEXTEN|ECHO|ECHOE|ECHOK|ECHOCTL|ECHOKE);
-	    /*! "sets characters to their default values... - which? */
-	    break;
-	 case OPT_TERMIOS_CFMAKERAW:
-#if HAVE_CFMAKERAW
-	    cfmakeraw(&termarg);
-#else
-	    /* these setting follow the Linux documenation of cfmakeraw */
-	    termarg.c_iflag &=
-	      ~(IGNBRK|BRKINT|PARMRK|ISTRIP|INLCR|IGNCR|ICRNL|IXON);
-	    termarg.c_oflag &= ~(OPOST);
-	    termarg.c_lflag &= ~(ECHO|ECHONL|ICANON|ISIG|IEXTEN);
-	    termarg.c_cflag &= ~(CSIZE|PARENB);
-	    termarg.c_cflag |= (CS8);
-#endif
-	    break;
-	 default:
-	    Error("TERMIOS option not handled - internal error?");
-	 }
-	 if (Tcsetattr(fd, TCSADRAIN, &termarg) < 0) {
-	    Error3("tcsetattr(%d, TCSADRAIN, %p): %s",
-		   fd, &termarg, strerror(errno));
-	    opt->desc = ODESC_ERROR; ++opt; continue;
-	 }
-
+	return 0;
+}
 #endif /* WITH_TERMIOS */
 
-#if WITH_STREAMS
-#define ENABLE_APPLYOPT
-#include "xio-streams.c"
-#undef ENABLE_APPLYOPT
-#endif /* WITH_STREAMS */
+/* Note: not all options can be applied this way (e.g. OFUNC_SPEC with PH_OPEN)
+   implemented are: OFUNC_FCNTL, OFUNC_SOCKOPT (probably not all types),
+   OFUNC_TERMIOS_FLAG, OFUNC_TERMIOS_PATTERN, and some OFUNC_SPEC */
+int applyopts(struct single  *sfd, int fd, struct opt *opts, enum e_phase phase)
+{
+   struct opt *opt;
+   int rc = 0;
 
-      } else {
-	/*Error1("applyopts(): function %d not implemented",
-	  opt->desc->func);*/
-	 if (opt->desc->func != OFUNC_EXT && opt->desc->func != OFUNC_SIGNAL) {
-	    Error1("applyopts(): option \"%s\" does not apply",
-		   opt->desc->defname);
-	    opt->desc = ODESC_ERROR;
-	    ++opt;
-	    continue;
-	 }
-	 ++opt;
-	 continue;
+   opt = opts;
+   while (opt && opt->desc != ODESC_END) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  (phase == PH_ALL || phase == opt->desc->phase)) {
+	 if (applyopt(sfd, fd, opt) < 0)
+	    rc = -1;
       }
-      opt->desc = ODESC_DONE;
       ++opt;
    }
-   return 0;
+
+#if WITH_TERMIOS
+   if ((phase == PH_FD || phase == PH_ALL) && (fd >= 0 || sfd != NULL)) {
+      xiotermios_flush(fd >= 0 ? fd : sfd->fd);
+   }
+#endif /* WITH_TERMIOS */
+  return rc;
 }
 
 /* applies to fd all options belonging to phases */
 /* note: not all options can be applied this way (e.g. OFUNC_SPEC with PH_OPEN)
    implemented are: OFUNC_FCNTL, OFUNC_SOCKOPT (probably not all types),
    OFUNC_TERMIOS_FLAG, OFUNC_TERMIOS_PATTERN, and some OFUNC_SPEC */
-int applyopts2(int fd, struct opt *opts, unsigned int from, unsigned int to) {
-   unsigned int i;
-   int stat;
+int applyopts2(
+	struct single *sfd,
+	int fd,
+	struct opt *opts,
+	unsigned int from,
+	unsigned int to) {
+   unsigned int ph;
+   int rc = 0;
 
-   for (i = from; i <= to; ++i) {
-      if ((stat = applyopts(fd, opts, i)) < 0)
-	 return stat;
+   for (ph = from; ph <= to; ++ph) {
+      rc |= applyopts(sfd, fd, opts, ph);
    }
-   return 0;
+   return rc;
+}
+
+int applyopts_optgroup(
+	struct single *sfd,
+	int fd,
+	struct opt *opts,
+	groups_t groups)
+{
+	int i;
+	int rc = 0;
+
+	if (opts == NULL)
+		return 0;
+
+	i = 0;
+	while (opts[i].desc != ODESC_END) {
+		if (opts[i].desc == ODESC_DONE &&
+		    opts[i].desc == ODESC_ERROR) {
+			++i;
+			continue;
+		}
+		if (opts[i].desc->group & groups) {
+			rc |= applyopt(sfd, sfd->fd, &opts[i]);
+		}
+		++i;
+	}
+	return rc;
 }
 
 /* apply and consume all options of type FLAG and group.
    Return 0 if everything went right, or -1 if an error occurred. */
-int applyopts_flags(struct opt *opts, int group, flags_t *result) {
+int applyopts_flags(struct opt *opts, groups_t group, flags_t *result) {
    struct opt *opt = opts;
 
    if (!opts)  return 0;
 
    while (opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && 
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
 	  (opt->desc->group & group)) {
 	 if (opt->desc->func == OFUNC_FLAG) {
 	    if (opt->value.u_bool) {
@@ -3829,19 +4308,18 @@ int applyopts_flags(struct opt *opts, int group, flags_t *result) {
 }
 
 
-
 /* set the FD_CLOEXEC fcntl if the options do not set it to 0 */
 int applyopts_cloexec(int fd, struct opt *opts) {
-   bool docloexec = 1;
+   bool cloexec = 1;
 
    if (!opts)  return 0;
 
-   retropt_bool(opts, OPT_CLOEXEC, &docloexec);
-   if (docloexec) {
+   retropt_bool(opts, OPT_O_CLOEXEC, &cloexec);
+   Info2("setting FD_CLOEXEC on FD %d to %d", fd, cloexec);
+
       if (Fcntl_l(fd, F_SETFD, FD_CLOEXEC) < 0) {
 	 Warn2("fcntl(%d, F_SETFD, FD_CLOEXEC): %s", fd, strerror(errno));
       }
-   }
    return 0;
 }
 
@@ -3862,16 +4340,19 @@ int applyopts_fchown(int fd, struct opt *opts) {
    return 0;
 }
 
-/* caller must make sure that option is not yet consumed */
-static int applyopt_offset(struct single *xfd, struct opt *opt) {
+/* Offset means a position in the sfd record where value is written.
+   Caller must make sure that option is not yet consumed */
+static int applyopt_offset(struct single *sfd, struct opt *opt) {
    unsigned char *ptr;
 
-   ptr = (unsigned char *)xfd + opt->desc->major;
+   ptr = (unsigned char *)sfd + opt->desc->major;
    switch (opt->desc->type) {
    case TYPE_BOOL:
       *(bool *)ptr = opt->value.u_bool;  break;
    case TYPE_INT:
       *(int *)ptr = opt->value.u_int;  break;
+   case TYPE_UINT:
+      *(uint *)ptr = opt->value.u_uint;  break;
    case TYPE_DOUBLE:
       *(double *)ptr = opt->value.u_double;  break;
    case TYPE_TIMEVAL:
@@ -3891,115 +4372,281 @@ static int applyopt_offset(struct single *xfd, struct opt *opt) {
    case TYPE_CONST:
       *(int *)ptr = opt->desc->minor;
       break;
+#if WITH_IP4
+   case TYPE_IP4NAME:
+      memset(ptr, 0, sizeof(struct sockaddr_in));
+      ((struct sockaddr_in *)ptr)->sin_addr   = opt->value.u_ip4addr;
+      ((struct sockaddr_in *)ptr)->sin_family = PF_INET;
+      break;
+   case TYPE_IP4SOCK:
+      memset(ptr, 0, sizeof(struct sockaddr_in));
+      *(struct sockaddr_in *)ptr = opt->value.u_ip4sock;
+      break;
+#endif /* WITH_IP4 */
    default:
-      Error1("applyopt_offset(): type %d not implemented",
-	     opt->desc->type);
+      Error2("applyopt_offset(opt:%s): type %s not implemented",
+	     opt->desc->defname, xiohelp_opttypename(opt->desc->type));
       return -1;
    }
    opt->desc = ODESC_DONE;
    return 0;
 }
 
-int applyopts_offset(struct single *xfd, struct opt *opts) {
+int applyopts_offset(struct single *sfd, struct opt *opts) {
    struct opt *opt;
 
    opt = opts; while (opt->desc != ODESC_END) {
-      if ((opt->desc == ODESC_DONE) ||
+      if ((opt->desc == ODESC_DONE || opt->desc == ODESC_ERROR) ||
 	  opt->desc->func != OFUNC_OFFSET)  {
 	 ++opt; continue; }
 
-      applyopt_offset(xfd, opt);
+      applyopt_offset(sfd, opt);
       opt->desc = ODESC_DONE;
       ++opt;
    }
    return 0;
 }
 
-/* applies to xfd all OFUNC_EXT options belonging to phase
+/* applies to sfd all OFUNC_EXT options belonging to phase
    returns -1 if an error occurred */
-int applyopts_single(struct single *xfd, struct opt *opts, enum e_phase phase) {
+int applyopts_single(struct single *sfd, struct opt *opts, enum e_phase phase) {
    struct opt *opt;
-   int lockrc;
+   int rc = 0;
 
-   if (!opts)  return 0;
+   if (!opts)
+      return 0;
 
    opt = opts; while (opt->desc != ODESC_END) {
-      if ((opt->desc == ODESC_DONE) ||
-	  (opt->desc->phase != phase && phase != PH_ALL)) {
-	 /* option not handled in this function */
-	 ++opt; continue;
-      } else {
-     switch (opt->desc->func) {
+      if ((opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR) &&
+	  (opt->desc->phase == phase && phase != PH_ALL)) {
+	 if (opt->desc->func < OFUNC_XIO) {
+		 rc = applyopt(NULL, sfd->fd, opt);
+	 } else {
+		 rc = applyopt(sfd, -1, opt);
+	 }
+	 if (rc == 0)
+	    opt->desc = ODESC_DONE;
+	 else
+	    opt->desc = ODESC_ERROR;
+      }
+      ++opt;
+   }
+   return rc;
+}
+
+/* Applies to sfd or fd the given option.
+   Note: not all options can be applied this way.
+   Returns 0.
+*/
+static int applyopt(
+	struct single *sfd,
+	int fd,
+	struct opt *opt)
+{
+	int lockrc;
+	int rc = 0;
+
+	if (opt->desc == ODESC_DONE || opt->desc == ODESC_ERROR)
+		return 0;
+
+	if (sfd != NULL && fd < 0)
+		fd = sfd->fd;
+
+	switch (opt->desc->func) {
+
+	case OFUNC_SPEC:
+	   rc = applyopt_spec(sfd, fd, opt);
+	   break;
+	case OFUNC_SEEK32:
+		rc = applyopt_seek32(fd, opt);
+		break;
+
+#if HAVE_LSEEK64
+	case OFUNC_SEEK64:
+		rc = applyopt_seek64(fd, opt);
+		break;
+#endif /* HAVE_LSEEK64 */
+
+	case OFUNC_FCNTL:
+		rc = applyopt_fcntl(fd, opt);
+		break;
+
+	case OFUNC_IOCTL:
+		rc = applyopt_ioctl(fd, opt);
+		break;
+
+	case OFUNC_IOCTL_MASK_LONG:
+		rc = applyopt_ioctl_mask_long(fd, opt);
+		break;
+
+	case OFUNC_IOCTL_GENERIC:
+		rc = applyopt_ioctl_generic(fd, opt);
+		break;
+
+#if _WITH_SOCKET
+	case OFUNC_SOCKOPT:
+		rc = applyopt_sockopt(fd, opt);
+		break;
+
+	case OFUNC_SOCKOPT_APPEND:
+		rc = applyopt_sockopt_append(fd, opt);
+		break;
+
+	case OFUNC_SOCKOPT_GENERIC:
+		rc = applyopt_sockopt_generic(fd, opt);
+		break;
+#endif /* _WITH_SOCKET */
+
+#if HAVE_FLOCK
+	case OFUNC_FLOCK:
+		rc = applyopt_flock(fd, opt);
+		break;
+#endif /* defined(HAVE_FLOCK) */
+
+#if WITH_TERMIOS
+	case OFUNC_TERMIOS_FLAG:
+		rc = xiotermiosflag_applyopt(fd>=0 ? fd : sfd->fd, opt);
+		break;
+
+	case OFUNC_TERMIOS_VALUE:
+		rc = applyopts_termios_value(fd, opt);
+		break;
+
+	case OFUNC_TERMIOS_PATTERN:
+		rc = xiotermios_value(fd, opt->desc->major,
+				      opt->desc->arg3, opt->desc->minor);
+		break;
+
+	case OFUNC_TERMIOS_CHAR:
+		rc = xiotermios_char(fd, opt->desc->major, opt->value.u_byte);
+		break;
+
+	case OFUNC_TERMIOS_SETFLAGS:
+		rc = xiotermios_setflags(fd, opt->value.u_int, opt->value2.u_int);
+		break;
+
+#ifdef HAVE_TERMIOS_ISPEED
+	case OFUNC_TERMIOS_SPEED:
+		rc = xiotermios_speed(fd, opt->desc->major, opt->value.u_uint);
+		break;
+#endif /* HAVE_TERMIOS_ISPEED */
+
+	case OFUNC_TERMIOS_COMB:
+		rc = xiotermios_flagscomb(fd, opt->desc->optcode);
+	   break;
+
+	case OFUNC_TERMIOS_SPEC:
+		rc = xiotermios_spec(fd, opt);
+	   break;
+
+#endif /* WITH_TERMIOS */
+
+#if WITH_STREAMS
+#define ENABLE_APPLYOPT
+#include "xio-streams.c"
+#undef ENABLE_APPLYOPT
+#endif /* WITH_STREAMS */
 
      case OFUNC_OFFSET:
-	applyopt_offset(xfd, opt);
+	rc = applyopt_offset(sfd, opt);
 	break;
 
      case OFUNC_EXT:
       switch (opt->desc->optcode) {
 #if 0
       case OPT_IGNOREEOF:
-	 xfd->ignoreeof = true;
-	 break;
+	 sfd->ignoreeof = true;
+	 return 0;
       case OPT_CR:
-	 xfd->lineterm = LINETERM_CR;
-	 break;
+	 sfd->lineterm = LINETERM_CR;
+	 return 0;
       case OPT_CRNL:
-	 xfd->lineterm = LINETERM_CRNL;
-	 break;
+	 sfd->lineterm = LINETERM_CRNL;
+	 return 0;
 #endif /* 0 */
       case OPT_READBYTES:
-	 xfd->readbytes = opt->value.u_sizet;
-	 xfd->actbytes  = xfd->readbytes;
+	 sfd->readbytes = opt->value.u_sizet;
+	 sfd->actbytes  = sfd->readbytes;
 	 break;
+
       case OPT_LOCKFILE:
-	 if (xfd->lock.lockfile) {
+	 if (sfd->lock.lockfile) {
 	    Error("only one use of options lockfile and waitlock allowed");
 	 }
-	 xfd->lock.lockfile = strdup(opt->value.u_string);
-	 xfd->lock.intervall.tv_sec  = 1;
-	 xfd->lock.intervall.tv_nsec = 0;
+	 sfd->lock.lockfile = strdup(opt->value.u_string);
+	 sfd->lock.intervall.tv_sec  = 1;
+	 sfd->lock.intervall.tv_nsec = 0;
 
-	 if ((lockrc = xiolock(&xfd->lock)) < 0) {
+	 if ((lockrc = xiolock(&sfd->lock)) < 0) {
 	    /* error message already printed */
-	    return -1;
+	    rc = -1;
 	 }
 	 if (lockrc) {
-	    Error1("could not obtain lock \"%s\"", xfd->lock.lockfile);
+	    Error1("could not obtain lock \"%s\"", sfd->lock.lockfile);
+	    rc = -1;
 	 } else {
-	    xfd->havelock = true;
+	    sfd->havelock = true;
 	 }
 	 break;
+
       case OPT_WAITLOCK:
-	 if (xfd->lock.lockfile) {
+	 if (sfd->lock.lockfile) {
 	    Error("only one use of options lockfile and waitlock allowed");
 	 }
-	 xfd->lock.lockfile = strdup(opt->value.u_string);
-	 xfd->lock.waitlock = true;
-	 xfd->lock.intervall.tv_sec  = 1;
-	 xfd->lock.intervall.tv_nsec = 0;
+	 sfd->lock.lockfile = strdup(opt->value.u_string);
+	 sfd->lock.waitlock = true;
+	 sfd->lock.intervall.tv_sec  = 1;
+	 sfd->lock.intervall.tv_nsec = 0;
 
 	 /*! this should be integrated into central select()/poll() loop */
-	 if (xiolock(&xfd->lock) < 0) {
-	    return -1;
-	 }
-	 xfd->havelock = true;
+	 rc = xiolock(&sfd->lock);
+	 if (rc < 0)
+	    break;
+	 sfd->havelock = true;
 	 break;
-	 
+
       default:
 	 /* just store the value in the correct component of struct single */
 	 if (opt->desc->type == TYPE_CONST) {
 	    /* only for integral types compatible to int */
-	    *(int *)(&((char *)xfd)[opt->desc->major]) = opt->desc->arg3;
+	    *(int *)(&((char *)sfd)[opt->desc->major]) = opt->desc->arg3;
 	 } else {
-	    memcpy(&((char *)xfd)[opt->desc->major], &opt->value, opt->desc->minor);
+	    memcpy(&((char *)sfd)[opt->desc->major], &opt->value, opt->desc->minor);
 	 }
       }
       break;
 
-     case OFUNC_OFFSET_MASKS:
+     case OFUNC_OFFSET_MASK:
+	/* Currently not used */
+	/* Data target is some integer with independent bits in sfd;
+	   set or unset the specified bits. */
 	{
-	   void *masks = (char *)xfd + opt->desc->major;
+	   void *mask = (char *)sfd + opt->desc->major;
+	   size_t masksize = opt->desc->minor;
+	   unsigned long bit = opt->desc->arg3;
+	   switch (masksize) {
+	   case sizeof(int):
+	      if (opt->value.u_bool) {
+		 (*(int *)mask) |= bit;
+	      } else {
+		 (*(int *)mask) &= ~bit;
+	      }
+	      break;
+	   default:
+	      Info1("sizeof(int)="F_Zu, sizeof(int));
+	      Error2("applyopts_single(opt:%s): INTERNAL: OFUNC_OFFSET_MASK size "F_Zu" not implemented",
+		     opt->desc->defname, masksize);
+	   }
+	}
+	break;
+
+     case OFUNC_OFFSET_MASKS:
+	/* An external (e.g. library) variable with independent bits is to be
+	   manipulated. Here the data target is an array with size 2, the first
+	   element holds the bit mask to be set, the second one those to be
+	   cleared. Each related option sets or unsets a specific bit. */
+	{
+	   void *masks = (char *)sfd + opt->desc->major;
 	   size_t masksize = opt->desc->minor;
 	   unsigned long bit = opt->desc->arg3;
 	   switch (masksize>>1) {
@@ -4017,222 +4664,67 @@ int applyopts_single(struct single *xfd, struct opt *opts, enum e_phase phase) {
 		 ((uint32_t *)masks)[1] |= bit;
 	      }
 	      break;
+	   case sizeof(uint64_t):
+	      if (opt->value.u_bool) {
+		 ((uint64_t *)masks)[0] |= bit;
+	      } else {
+		 ((uint64_t *)masks)[1] |= bit;
+	      }
+	      break;
 	   default:
 	      Info1("sizeof(uint32_t)="F_Zu, sizeof(uint32_t));
-	      Error1("applyopts_single: masksize "F_Zu" not implemented",
-		     masksize);
+	      Error2("applyopts_single(opt:%s): INTERNAL: OFUNC_OFFSET_MASKS size "F_Zu" not implemented",
+		     opt->desc->defname, masksize);
+	      rc = -1;
+	      break;
 	   }
 	}
 	break;
 
-#if _WITH_SOCKET
-     case OFUNC_SOCKOPT:
-	 switch (opt->desc->optcode) {
-#if WITH_IP4 && (defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN))
-	 case OPT_IP_ADD_MEMBERSHIP:
-	    {
-	       union {
-#if HAVE_STRUCT_IP_MREQN
-		  struct ip_mreqn mreqn;
-#endif
-		  struct ip_mreq  mreq;
-	       } ip4_mreqn = {{{0}}};
-	       /* IPv6 not supported - seems to have different handling */
-/*
-mc:addr:ifname|ifind
-mc:ifname|ifind
-mc:addr
-*/
-	       union sockaddr_union sockaddr1;
-	       socklen_t socklen1 = sizeof(sockaddr1.ip4);
-	       union sockaddr_union sockaddr2;
-	       socklen_t socklen2 = sizeof(sockaddr2.ip4);
+   case OFUNC_SIGNAL:
+      rc = xio_opt_signal(sfd->para.exec.pid, opt->desc->major);
+      break;
 
-	       /* first parameter is alway multicast address */
-	       /*! result */
-	       xiogetaddrinfo(opt->value.u_ip_mreq.multiaddr, NULL,
-			      xfd->para.socket.la.soa.sa_family,
-			      SOCK_DGRAM, IPPROTO_IP,
-			      &sockaddr1, &socklen1, 0, 0);
-	       ip4_mreqn.mreq.imr_multiaddr = sockaddr1.ip4.sin_addr;
-	       if (0) {
-		  ;	/* for canonical reasons */
-#if HAVE_STRUCT_IP_MREQN
-	       } else if (opt->value.u_ip_mreq.ifindex[0] != '\0') {
-		  /* three parameters */
-		  /* second parameter is interface address */
-		  xiogetaddrinfo(opt->value.u_ip_mreq.param2, NULL,
-				 xfd->para.socket.la.soa.sa_family,
-				 SOCK_DGRAM, IPPROTO_IP,
-				 &sockaddr2, &socklen2, 0, 0);
-		  ip4_mreqn.mreq.imr_interface = sockaddr2.ip4.sin_addr;
-		  /* third parameter is interface */
-		  if (ifindex(opt->value.u_ip_mreq.ifindex,
-			      (unsigned int *)&ip4_mreqn.mreqn.imr_ifindex, -1)
-		      < 0) {
-		     Error1("cannot resolve interface \"%s\"", 
-			    opt->value.u_ip_mreq.ifindex);
-		  }
-#endif /* HAVE_STRUCT_IP_MREQN */
-	       } else {
-		  /* two parameters */
-		  if (0) {
-		     ;	/* for canonical reasons */
-#if HAVE_STRUCT_IP_MREQN
-		  /* there is a form with two parameters that uses mreqn */
-		  } else if (ifindex(opt->value.u_ip_mreq.param2,
-				     (unsigned int *)&ip4_mreqn.mreqn.imr_ifindex,
-				     -1)
-			     >= 0) {
-		     /* yes, second param converts to interface */
-		     ip4_mreqn.mreq.imr_interface.s_addr = htonl(0);
-#endif /* HAVE_STRUCT_IP_MREQN */
-		  } else {
-		     /*! result */
-		     xiogetaddrinfo(opt->value.u_ip_mreq.param2, NULL,
-				    xfd->para.socket.la.soa.sa_family,
-				    SOCK_DGRAM, IPPROTO_IP,
-				    &sockaddr2, &socklen2, 0, 0);
-		     ip4_mreqn.mreq.imr_interface = sockaddr2.ip4.sin_addr;
-		  }
-	       }
-			
-#if LATER
-	       if (0) {
-		  ; /* for canonical reasons */
-	       } else if (xfd->para.socket.la.soa.sa_family == PF_INET) {
-	       } else if (xfd->para.socket.la.soa.sa_family == PF_INET6) {
-		  ip6_mreqn.mreq.imr_multiaddr = sockaddr1.ip6.sin6_addr;
-		  ip6_mreqn.mreq.imr_interface = sockaddr2.ip6.sin6_addr;
-	       }
-#endif
-
-#if HAVE_STRUCT_IP_MREQN
-	       if (Setsockopt(xfd->fd, opt->desc->major, opt->desc->minor,
-			      &ip4_mreqn.mreqn, sizeof(ip4_mreqn.mreqn)) < 0) {
-		  Error8("setsockopt(%d, %d, %d, {0x%08x,0x%08x,%d}, "F_Zu"): %s",
-			 xfd->fd, opt->desc->major, opt->desc->minor,
-			 ip4_mreqn.mreqn.imr_multiaddr.s_addr,
-			 ip4_mreqn.mreqn.imr_address.s_addr,
-			 ip4_mreqn.mreqn.imr_ifindex,
-			 sizeof(ip4_mreqn.mreqn),
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; continue;
-	       }
-#else
-	       if (Setsockopt(xfd->fd, opt->desc->major, opt->desc->minor,
-			      &ip4_mreqn.mreq, sizeof(ip4_mreqn.mreq)) < 0) {
-		  Error7("setsockopt(%d, %d, %d, {0x%08x,0x%08x}, "F_Zu"): %s",
-			 xfd->fd, opt->desc->major, opt->desc->minor,
-			 ip4_mreqn.mreq.imr_multiaddr,
-			 ip4_mreqn.mreq.imr_interface,
-			 sizeof(ip4_mreqn.mreq),
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; continue;
-	       }
-#endif
-	       break;
-	    }
-	   break;
-#endif /* WITH_IP4 && (defined(HAVE_STRUCT_IP_MREQ) || defined (HAVE_STRUCT_IP_MREQN)) */
-
-
-
-#if WITH_IP6 && defined(HAVE_STRUCT_IPV6_MREQ)
-	 case OPT_IPV6_JOIN_GROUP:
-	    {
-	       struct ipv6_mreq ip6_mreq = {{{{0}}}};
-	       union sockaddr_union sockaddr1;
-	       socklen_t socklen1 = sizeof(sockaddr1.ip6);
-
-	       /* always two parameters */
-	       /* first parameter is multicast address */
-	       /*! result */
-	       xiogetaddrinfo(opt->value.u_ip_mreq.multiaddr, NULL,
-			      xfd->para.socket.la.soa.sa_family,
-			      SOCK_DGRAM, IPPROTO_IP,
-			      &sockaddr1, &socklen1, 0, 0);
-	       ip6_mreq.ipv6mr_multiaddr = sockaddr1.ip6.sin6_addr;
-	       if (ifindex(opt->value.u_ip_mreq.param2,
-			   &ip6_mreq.ipv6mr_interface, -1)
-		   < 0) {
-		  Error1("interface \"%s\" not found",
-			 opt->value.u_ip_mreq.param2);
-		  ip6_mreq.ipv6mr_interface = htonl(0);
-	       }
-
-	       if (Setsockopt(xfd->fd, opt->desc->major, opt->desc->minor,
-			      &ip6_mreq, sizeof(ip6_mreq)) < 0) {
-		  Error6("setsockopt(%d, %d, %d, {...,0x%08x}, "F_Zu"): %s",
-			 xfd->fd, opt->desc->major, opt->desc->minor,
-			 ip6_mreq.ipv6mr_interface,
-			 sizeof(ip6_mreq),
-			 strerror(errno));
-		  opt->desc = ODESC_ERROR; continue;
-	       }
-	    }
-	   break;
-#endif /* WITH_IP6 && defined(HAVE_STRUCT_IPV6_MREQ) */
-	default:
-	   /* ignore here */
-	   ++opt; continue;
-	}
+   default:
+	Error2("applyopt(opt:%s): INTERNAL: ofunc %d not implemented",
+	       opt->desc->defname, opt->desc->func);
+	rc = -1;
 	break;
-#endif /* _WITH_SOCKET */
-
-     default:
-	++opt;
-	continue;
-     }
-     opt->desc = ODESC_DONE;
-     ++opt;
-      }
    }
-   return 0;
-}
-
-
-/* xfd->para.exec.pid must be set */
-int applyopts_signal(struct single *xfd, struct opt *opts) {
-   struct opt *opt;
-
-   if (!opts)  return 0;
-
-   opt = opts; while (opt->desc != ODESC_END) {
-      if (opt->desc == ODESC_DONE || opt->desc->func != OFUNC_SIGNAL) {
-	 ++opt; continue;
-      }
-
-      if (xio_opt_signal(xfd->para.exec.pid, opt->desc->major) < 0) {
-	 opt->desc = ODESC_ERROR; continue;
-      }
+   if (rc == 0)
       opt->desc = ODESC_DONE;
-      ++opt;
-   }
+   else if (rc < 0)
+      opt->desc = ODESC_ERROR;
+   /* rc > 0: no action */
+
    return 0;
 }
+
 
 /* apply remaining options to file descriptor, and tell us if something is
    still unused */
-int _xio_openlate(struct single *fd, struct opt *opts) {
+int _xio_openlate(struct single *sfd, struct opt *opts) {
    int numleft;
    int result;
 
    _xioopen_setdelayeduser();
 
-   if ((result = applyopts(fd->fd, opts, PH_LATE)) < 0) {
+   if ((result = applyopts(sfd, sfd->fd, opts, PH_LATE)) < 0) {
       return result;
    }
-   if ((result = applyopts_single(fd, opts, PH_LATE)) < 0) {
+   if ((result = applyopts_single(sfd, opts, PH_LATE)) < 0) {
       return result;
    }
-   if ((result = applyopts(fd->fd, opts, PH_LATE2)) < 0) {
+   if ((result = applyopts(sfd, sfd->fd, opts, PH_LATE2)) < 0) {
+      return result;
+   }
+   if ((result = applyopts(sfd, sfd->fd, opts, PH_PASTEXEC)) < 0) {
       return result;
    }
 
    if ((numleft = leftopts(opts)) > 0) {
       showleft(opts);
-      Error1("%d option(s) could not be used", numleft);
+      Error1("INTERNAL: %d option(s) remained unused", numleft);
       return -1;
    }
    return 0;
@@ -4246,7 +4738,8 @@ int dropopts(struct opt *opts, unsigned int phase) {
       return 0;
    }
    opt = opts; while (opt && opt->desc != ODESC_END) {
-      if (opt->desc != ODESC_DONE && opt->desc->phase == phase) {
+      if (opt->desc != ODESC_DONE && opt->desc != ODESC_ERROR &&
+	  opt->desc->phase == phase) {
 	 Debug1("ignoring option \"%s\"", opt->desc->defname);
 	 opt->desc = ODESC_DONE;
       }
@@ -4264,3 +4757,29 @@ int dropopts2(struct opt *opts, unsigned int from, unsigned int to) {
    return 0;
 }
 
+int dumpopts(struct opt *opts)
+{
+	int i;
+
+	if (opts == NULL) {
+		Warn("dumpopts: NULL");
+		return 0;
+	}
+	i = 0;
+	while (opts[i].desc != ODESC_END) {
+		if (opts[i].desc != ODESC_DONE &&
+		    opts[i].desc != ODESC_ERROR) {
+			Warn2("dumpopts(): %d %s", i, opts[i].desc->defname);
+		}
+		++i;
+	}
+	return 0;
+}
+
+/* Better with type specific free function */
+void freeopts(
+	struct opt *opts)
+{
+   free(opts);
+   return;
+}

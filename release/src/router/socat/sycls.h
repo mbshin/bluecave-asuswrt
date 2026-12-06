@@ -11,6 +11,7 @@ struct utsname;
 struct flock;
 struct addrinfo;
 
+int Posix_memalign(void **memptr, size_t alignment, size_t size);
 mode_t Umask(mode_t mask);
 #endif /* WITH_SYCLS */
 int Open(const char *pathname, int flags, mode_t mode);
@@ -60,6 +61,7 @@ int Pipe(int filedes[2]);
 ssize_t Read(int fd, void *buf, size_t count);
 ssize_t Write(int fd, const void *buf, size_t count);
 int Fcntl(int fd, int cmd);
+int Fcntl_i(int fd, int cmd, int arg);
 int Fcntl_l(int fd, int cmd, long arg);
 int Fcntl_lock(int fd, int cmd, struct flock *l);
 #if WITH_SYCLS
@@ -69,8 +71,8 @@ int Ftruncate64(int fd, off64_t length);
 #endif /* HAVE_FTRUNCATE64 */
 #endif /* WITH_SYCLS */
 int Flock(int fd, int operation);
-int Ioctl(int d, int request, void *argp);
-int Ioctl_int(int d, int request, int arg);
+int Ioctl(int d, unsigned long request, void *argp);
+int Ioctl_int(int d, unsigned long request, int arg);
 #if WITH_SYCLS
 int Close(int fd);
 int Fchown(int fd, uid_t owner, gid_t group);
@@ -84,6 +86,8 @@ int Chmod(const char *path, mode_t mode);
 int Poll(struct pollfd *ufds, unsigned int nfds, int timeout);
 int Select(int n, fd_set *readfds, fd_set *writefds, fd_set *exceptfds,
 	   struct timeval *timeout);
+int Pselect(int n, fd_set *readfds, fd_set *writefds, fd_set *exceptfds,
+	    const struct timespec *timeout, const sigset_t *sigmask);
 #if WITH_SYCLS
 pid_t Fork(void);
 #endif /* WITH_SYCLS */
@@ -134,7 +138,6 @@ int Shutdown(int fd, int how);
 #endif /* _WITH_SOCKET */
 #if WITH_SYCLS
 unsigned int Sleep(unsigned int seconds);
-void Usleep(unsigned long usec);
 unsigned int Nanosleep(const struct timespec *req, struct timespec *rem);
 int Pause(void);
 struct hostent *Gethostbyname(const char *name);
@@ -145,6 +148,7 @@ struct hostent *Getipnodebyname(const char *name, int af, int flags,
 void *Malloc(size_t size);
 void *Calloc(size_t nmemb, size_t size);
 void *Realloc(void *ptr, size_t size);
+void *Realloc3(void *ptr, size_t size, size_t oldsize);
 int Tcgetattr(int fd, struct termios *termios_p);
 int Tcsetattr(int fd, int optional_actions, struct termios *termios_p);
 char *Ttyname(int fd);
@@ -165,6 +169,9 @@ void Abort(void);
 int Mkstemp(char *template);
 int Setenv(const char *name, const char *value, int overwrite);
 void Unsetenv(const char *name);
+int Setns(int fd, int nstype);
+#endif /* WITH_SYCLS */
+#if WITH_SYCLS
 
 char *Readline(const char *prompt);
 void Using_history(void);
@@ -176,6 +183,7 @@ void Add_history(const char *string);
 
 #else /* !WITH_SYCLS */
 
+#define Posix_memalign(m,a,s) posix_memalign(m,a,s)
 #define Umask(m) umask(m)
 #define Creat(p,m) creat(p,m)
 #define Lseek(f,o,w) lseek(f,o,w)
@@ -242,7 +250,6 @@ void Add_history(const char *string);
 #define Setsockopt(s,d,n,v,l) setsockopt(s,d,n,v,l)
 #define Shutdown(f,h) shutdown(f,h)
 #define Sleep(s) sleep(s)
-#define Usleep(u) usleep(u)
 #define Nanosleep(req,rem) nanosleep(req,rem)
 #define Pause() pause()
 #define Gethostbyname(n) gethostbyname(n)
@@ -251,6 +258,7 @@ void Add_history(const char *string);
 #define Malloc(s) malloc(s)
 #define Calloc(n,s) calloc(n,s)
 #define Realloc(p,s) realloc(p,s)
+#define Realloc3(p,s,o) realloc(p,s)
 #define Tcgetattr(f,t) tcgetattr(f,t)
 #define Tcsetattr(f,o,t) tcsetattr(f,o,t)
 #define Ttyname(f) ttyname(f)
@@ -267,6 +275,7 @@ void Add_history(const char *string);
 #define Mkstemp(t) mkstemp(t)
 #define Setenv(n,v,o) setenv(n,v,o)
 #define Unsetenv(n) unsetenv(n)
+#define Setns(f,n) setns(f,n)
 
 #define Readline(p) readline(p)
 #define Using_history() using_history()

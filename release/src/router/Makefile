@@ -4078,6 +4078,8 @@ protect_srv-clean:
 	-$(MAKE) -C protect_srv clean
 	@rm -f protect_srv/stamp-h1
 
+# NG18: socat 1.8.1.3 (was 1.7.3.2; upstream tree, Makefile.in builds no docs).
+# acme.sh needs it: libletsencrypt issues with --standalone (HTTP-01 server).
 socat/Makefile:
 	cd socat && \
 	$(CONFIGURE) --prefix=/usr \

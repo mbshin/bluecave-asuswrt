@@ -12,6 +12,8 @@ def(Procan)(0)(bf(Procan))
 
 manpage(socat)(1)()()()
 
+htmlcommand(<link rel="stylesheet" type="text/css" href="dest-unreach.css">)
+
 whenhtml(
 label(CONTENTS)
 manpagesection(CONTENTS)
@@ -49,10 +51,10 @@ manpagedescription()
 
 Socat() is a command line based utility that establishes two bidirectional byte
 streams and transfers data between them. Because the streams can be constructed
-from a large set of different types of data sinks and sources 
+from a large set of different types of data sinks and sources
 (see link(address types)(ADDRESS_TYPES)), and because lots of
 link(address options)(ADDRESS_OPTIONS) may be applied to the streams, socat can
-be used for many different purposes. 
+be used for many different purposes.
 
 Filan() is a utility that prints information about its active file
 descriptors to stdout. It has been written for debugging socat(), but might be
@@ -102,20 +104,26 @@ dit(bf(tt(-h | -?)))
    types, and exit.
 dit(bf(tt(-hh | -??)))
    Like -h, plus a list of the short names of all available address options. Some options are
-   platform dependend, so this output is helpful for checking the particular
+   platform dependent, so this output is helpful for checking the particular
    implementation. 
 dit(bf(tt(-hhh | -???)))
    Like -hh, plus a list of all available address option names.
 label(option_d)dit(bf(tt(-d)))
-   Without this option, only fatal and error messages are generated; applying
-   this option also prints warning messages. See link(DIAGNOSTICS)(DIAGNOSTICS)
-   for more information. 
-label(option_d_d)dit(bf(tt(-d -d))) Prints fatal, error, warning, and notice messages.
-dit(bf(tt(-d -d -d))) Prints fatal, error, warning, notice, and info messages.
-dit(bf(tt(-d -d -d -d))) Prints fatal, error, warning, notice, info, and debug
+   Without this option, only fatal, error, and warning messages are printed;
+   applying this option also prints notice messages.
+   See link(DIAGNOSTICS)(DIAGNOSTICS) for more information.
+label(option_d0)dit(bf(tt(-d0)))
+   With this option, only fatal and error messages are printed; this restores
+   the behaviour of socat() up to version 1.7.4.
+label(option_d_d)dit(bf(tt(-d -d | -dd | -d2))) Prints fatal, error, warning, and notice messages.
+dit(bf(tt(-d -d -d | -ddd | -d3))) Prints fatal, error, warning, notice, and info messages.
+dit(bf(tt(-d -d -d -d | -dddd | -d4))) Prints fatal, error, warning, notice, info, and debug
    messages. 
 dit(bf(tt(-D)))
    Logs information about file descriptors before starting the transfer phase.
+label(option_experimental)dit(bf(tt(--experimental)))
+   New features that are not well tested or are subject to change in the future
+   must be explicitly enabled using this option.
 dit(bf(tt(-ly[<facility>])))
    Writes messages to syslog instead of stderr; severity as defined with -d
    option. With optional link(<facility>)(TYPE_FACILITY), the syslog type can
@@ -153,6 +161,16 @@ dit(bf(tt(-x)))
    Writes the transferred data not only to their target streams, but also to
    stderr. The output format is hexadecimal, prefixed with "> " or "< "
    indicating flow directions. Can be combined with code(-v).
+label(option_r)dit(bf(tt(-r <file>)))
+   Dumps the raw (binary) data flowing from left to right address to the given
+   file. The file name may contain references to environment variables and
+   code($$) (pid), code($PROGNAME) (see option link(option -lp)(option_lp)),
+   code($TIMESTAMP) (uses format %Y%m%dT%H%M%S), and code(MICROS) (microseconds
+   of daytime). These references have to be protected from shell expansion of
+   course.
+dit(bf(tt(-R <file>)))
+   Dumps the raw (binary) data flowing from right to left address to the given
+   file. See link(option -r)(option_r) for customization of file name.
 label(option_b)dit(bf(tt(-b))tt(<size>))
    Sets the data transfer block <size> [link(size_t)(TYPE_SIZE_T)].
    At most <size> bytes are transferred per step. Default is 8192 bytes. 
@@ -162,17 +180,30 @@ label(option_s)dit(bf(tt(-s)))
    option, socat() is sloppy with errors and tries to continue. Even with this
    option, socat will exit on fatals, and will abort connection attempts when
    security checks failed.
+label(option_S)dit(bf(tt(-S))tt(<signals-bitmap>))
+   Changes the set of signals that are caught by socat() just for printing an
+   log message. This catching is useful to get the information about the signal
+   into socat()s log, but prevents core dump or other standard actions. The
+   default set of these signals is SIGHUP, SIGINT, SIGQUIT, SIGILL, SIGABRT,
+   SIGBUS, SIGFPE, SIGSEGV, and SIGTERM; replace this set (0x89de on Linux)
+   with a bitmap (e.g., SIGFPE has value 8 and its bit is 0x0080).nl()
+   Note: Signals SIGHUP, SIGINT, SIGQUIT, SIGUSR1, SIGPIPE, SIGALRM, SIGTERM, and
+   SIGCHLD may be handled specially anyway.
 label(option_t)dit(bf(tt(-t))tt(<timeout>))
-   When one channel has reached EOF, the write part of the other channel is shut
-   down. Then, socat() waits <timeout> [link(timeval)(TYPE_TIMEVAL)] seconds
-   before terminating. Default is 0.5 seconds. This timeout only applies to
-   addresses where write and read part can be closed independently. When during
-   the timeout interval the read part gives EOF, socat terminates without
-   awaiting the timeout.
+   When one channel has reached EOF (that is not ignored through option
+   (link(ignoreoef)(OPTION_IGNOREEOF), the write part of the other channel is
+   shut down. Then, socat() waits <timeout> [link(timeval)(TYPE_TIMEVAL)]
+   seconds before terminating. When during
+   the timeout interval the read part of that other channel gives EOF, socat
+   terminates without awaiting the timeout. Default is 0.5 seconds, 0 is valid.
+   This timeout is only useful with addresses where write and read part can be
+   closed or shut down independently.
 label(option_T)dit(bf(tt(-T))tt(<timeout>))
-   Total inactivity timeout: when socat is already in the transfer loop and
+   Total inactivity timeout: when socat() is already in the transfer loop and
    nothing has happened for <timeout> [link(timeval)(TYPE_TIMEVAL)] seconds
-   (no data arrived, no interrupt occurred...) then it terminates.
+   (no data arrived, no interrupt occurred...) then it terminates. Up to
+   version 1.8.0.0 "0" meant "infinite"; since version 1.8.0.1 "0" means 0
+   and values <0 mean infinite, default is -1.nl()
    Useful with protocols like UDP that cannot transfer EOF.
 label(option_u)dit(bf(tt(-u)))
    Uses unidirectional mode. The first address is only used for reading, and the
@@ -191,11 +222,19 @@ label(option_W)dit(bf(tt(-W))tt(<lockfile>))
    If lockfile exists, waits until it disappears. When lockfile does not exist,
    creates it and continues, unlinks lockfile on exit.
 label(option_4)dit(bf(tt(-4)))
-   Use IP version 4 in case that the addresses do not implicitly or explicitly
-   specify a version; this is the default.
+   Use IP version 4 in case the addresses do not implicitly or explicitly
+   specify a version. Since version 1.8.0.1 this is the default.
 label(option_6)dit(bf(tt(-6)))
-   Use IP version 6 in case that the addresses do not implicitly or explicitly
+   Use IP version 6 in case the addresses do not implicitly or explicitly
    specify a version.
+label(option_0)dit(bf(tt(-0)))
+   Do not prefer a particular IP version; this lets passive addresses (LISTEN,
+   RECV, ...) serve both versions on some platforms (not BSD).
+label(option_statistics)dit(bf(tt(--statistics)))
+dit(bf(tt(-S)))
+   Logs transfer statistics (bytes and blocks counters for both directions)
+   before terminating socat().nl()
+   See also link(signal USR1)(signal_usr1).nl()
 enddit()
 
 
@@ -264,8 +303,9 @@ startdit()
 label(ADDRESS_CREAT)dit(bf(tt(CREATE:<filename>)))
    Opens link(<filename>)(TYPE_FILENAME) with code(creat()) and uses the file
    descriptor for writing. 
-   This address type requires write-only context, because a file opened with
-   code(creat) cannot be read from. nl()
+   This is a write-only address because a file opened with code(creat) cannot
+   be read from. See options link(-u)(option_u) and
+   link(-U)(option_U), and link(dual addresses)(ADDRESS_DUAL).nl()
    Flags like O_LARGEFILE cannot be applied. If you need them use
    link(OPEN)(ADDRESS_OPEN) with options
    link(create)(OPTION_O_CREAT),link(create)(OPTION_O_TRUNC). nl()
@@ -274,6 +314,7 @@ label(ADDRESS_CREAT)dit(bf(tt(CREATE:<filename>)))
    if <filename> refers to a socket, this is an error.nl() 
    Option groups: link(FD)(GROUP_FD),link(REG)(GROUP_REG),link(NAMED)(GROUP_NAMED) nl()
    Useful options:
+   link(mode)(OPTION_UMASK),
    link(mode)(OPTION_MODE),
    link(user)(OPTION_USER),
    link(group)(OPTION_GROUP),
@@ -281,6 +322,69 @@ label(ADDRESS_CREAT)dit(bf(tt(CREATE:<filename>)))
    link(unlink-late)(OPTION_UNLINK_LATE),
    link(append)(OPTION_APPEND)nl()
    See also: link(OPEN)(ADDRESS_OPEN), link(GOPEN)(ADDRESS_GOPEN)
+
+label(ADDRESS_DCCP_CONNECT)dit(bf(tt(DCCP-CONNECT:<host>:<port>)) (bf(tt(DCCP:<host>:<port>))))
+   Establishes a DCCP connect to the specified <host> [link(IP
+   address)(TYPE_IP_ADDRESS)] and <port> [link(DCCP service)(TYPE_TCP_SERVICE)]
+   using IP version 4 or 6 depending on address specification, name
+   resolution, or option link(pf)(OPTION_PROTOCOL_FAMILY).nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(SCTP)(GROUP_SCTP),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY) nl()
+   Useful options:
+   link(bind)(OPTION_BIND),
+   link(connect-timeout)(OPTION_CONNECT_TIMEOUT),
+   link(tos)(OPTION_TOS),
+   link(dccp-set-ccid)(OPTION_DCCP_SET_CCID),
+   link(nonblock)(OPTION_O_NONBLOCK),
+   link(sourceport)(OPTION_SOURCEPORT),
+   link(retry)(OPTION_RETRY),
+   link(readbytes)(OPTION_READBYTES)nl()
+   See also:
+   link(DCCP4-CONNECT)(ADDRESS_DCCP4_CONNECT),
+   link(DCCP6-CONNECT)(ADDRESS_DCCP6_CONNECT),
+   link(DCCP-LISTEN)(ADDRESS_DCCP_LISTEN),
+   link(TCP-CONNECT)(ADDRESS_TCP_CONNECT)
+   link(SCTP-CONNECT)(ADDRESS_SCTP_CONNECT)
+label(ADDRESS_DCCP4_CONNECT)dit(bf(tt(DCCP4-CONNECT:<host>:<port>)) (bf(tt(DCCP4:<host>:<port>))))
+   Like link(DCCP-CONNECT)(ADDRESS_DCCP_CONNECT), but only supports IPv4 protocol.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(DCCP)(GROUP_DCCP),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY) nl()
+label(ADDRESS_DCCP6_CONNECT)dit(bf(tt(DCCP6-CONNECT:<host>:<port>)) (bf(tt(DCCP6:<host>:<port>))))
+   Like link(DCCP-CONNECT)(ADDRESS_DCCP_CONNECT), but only supports IPv6 protocol.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP6)(GROUP_IP6),link(DCCP)(GROUP_DCCP),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY) nl()
+
+label(ADDRESS_DCCP_LISTEN)dit(bf(tt(DCCP-LISTEN:<port>)) (bf(tt(DCCP-L:<port>))))
+   Listens on <port> [link(DCCP service)(TYPE_TCP_SERVICE)] and accepts an
+   DCCP connection. The IP version is 4 or the one specified with
+   address option link(pf)(OPTION_PROTOCOL_FAMILY), socat option
+   (link(-4)(option_4), link(-6)(option_6)), or environment variable link(SOCAT_DEFAULT_LISTEN_IP)(ENV_SOCAT_DEFAULT_LISTEN_IP).
+   Note that opening
+   this address usually blocks until a client connects.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(DCCP)(GROUP_DCCP),link(RETRY)(GROUP_RETRY) nl()
+   Useful options:
+   link(fork)(OPTION_FORK),
+   link(bind)(OPTION_BIND),
+   link(range)(OPTION_RANGE),
+   link(max-children)(OPTION_MAX_CHILDREN),
+   link(backlog)(OPTION_BACKLOG),
+   link(accept-timeout)(OPTION_ACCEPT_TIMEOUT),
+   link(dccp-set-sid)(OPTION_DCCP_SET_CCID),
+   link(su)(OPTION_SUBSTUSER),
+   link(reuseaddr)(OPTION_SO_REUSEADDR),
+   link(retry)(OPTION_RETRY)nl()
+   See also:
+   link(DCCP4-LISTEN)(ADDRESS_DCCP4_LISTEN),
+   link(DCCP6-LISTEN)(ADDRESS_DCCP6_LISTEN),
+   link(TCP-LISTEN)(ADDRESS_TCP_LISTEN),
+   link(SCTP-LISTEN)(ADDRESS_SCTP_LISTEN),
+   link(DCCP-CONNECT)(ADDRESS_DCCP_CONNECT)
+label(ADDRESS_DCCP4_LISTEN)dit(bf(tt(DCCP4-LISTEN:<port>)) (bf(tt(DCCP4-L:<port>))))
+   Like link(DCCP-LISTEN)(ADDRESS_DCCP_LISTEN), but only supports IPv4
+   protocol.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(IP4)(GROUP_IP4),link(DCCP)(GROUP_DCCP),link(RETRY)(GROUP_RETRY) nl()
+label(ADDRESS_DCCP6_LISTEN)dit(bf(tt(DCCP6-LISTEN:<port>)) (bf(tt(DCCP6-L:<port>))))
+   Like link(DCCP-LISTEN)(ADDRESS_DCCP_LISTEN), but only supports IPv6
+   protocol.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(IP6)(GROUP_IP6),link(DCCP)(GROUP_DCCP),link(RETRY)(GROUP_RETRY) nl()
+
 label(ADDRESS_EXEC)dit(bf(tt(EXEC:<command-line>)))
    Forks a sub process that establishes communication with its parent process
    and invokes the specified program with code(execvp()).
@@ -302,15 +406,18 @@ label(ADDRESS_EXEC)dit(bf(tt(EXEC:<command-line>)))
    link(su)(OPTION_SUBSTUSER),
    link(su-d)(OPTION_SUBSTUSER_DELAYED),
    link(nofork)(OPTION_NOFORK),
+   link(socktype)(OPTION_SO_TYPE),
    link(pty)(OPTION_PTY),
    link(stderr)(OPTION_STDERR),
    link(ctty)(OPTION_CTTY),
    link(setsid)(OPTION_SETSID),
    link(pipes)(OPTION_PIPES),
+   link(umask)(OPTION_UMASK),
    link(login)(OPTION_LOGIN),
    link(sigint)(OPTION_SIGINT),
-   link(sigquit)(OPTION_SIGQUIT)nl()
-   See also: link(SYSTEM)(ADDRESS_SYSTEM)
+   link(sigquit)(OPTION_SIGQUIT),
+   link(netns)(OPTION_NETNS)nl()
+   See also: link(SYSTEM)(ADDRESS_SYSTEM),link(SHELL)(ADDRESS_SHELL)
 label(ADDRESS_FD)dit(bf(tt(FD:<fdnum>)))
    Uses the file descriptor link(<fdnum>)(TYPE_FDNUM). It must already exist as
    valid unix() file descriptor.nl()
@@ -357,12 +464,13 @@ label(ADDRESS_IP_SENDTO)dit(bf(tt(IP-SENDTO:<host>:<protocol>)))
 label(ADDRESS_INTERFACE)dit(bf(tt(INTERFACE:<interface>)))
    Communicates with a network connected on an interface using raw packets
    including link level data. link(<interface>)(TYPE_INTERFACE) is the name of
-   the network interface. Currently only available on Linux.
+   the network interface. Currently only available on Linux.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET) nl()
    Useful options:
    link(pf)(OPTION_PROTOCOL_FAMILY),
    link(type)(OPTION_SO_TYPE)nl()
    See also: link(ip-recv)(ADDRESS_IP_RECV)
+
 label(ADDRESS_IP4_SENDTO)dit(bf(tt(IP4-SENDTO:<host>:<protocol>)))
    Like link(IP-SENDTO)(ADDRESS_IP_SENDTO), but always uses IPv4.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4) nl()
@@ -388,6 +496,9 @@ label(ADDRESS_IP_DATAGRAM)dit(bf(tt(IP-DATAGRAM:<address>:<protocol>)))
    link(ip-multicast-ttl)(OPTION_IP_MULTICAST_TTL),
    link(ip-multicast-if)(OPTION_IP_MULTICAST_IF),
    link(ip-add-membership)(OPTION_IP_ADD_MEMBERSHIP),
+   link(ip-add-source-membership)(OPTION_IP_ADD_SOURCE_MEMBERSHIP),
+   link(ipv6-join-group)(OPTION_IPV6_JOIN_GROUP),
+   link(ipv6-join-source-group)(OPTION_IPV6_JOIN_SOURCE_GROUP),
    link(ttl)(OPTION_TTL),
    link(tos)(OPTION_TOS),
    link(pf)(OPTION_PROTOCOL_FAMILY)nl()
@@ -419,6 +530,7 @@ label(ADDRESS_IP_RECVFROM)dit(bf(tt(IP-RECVFROM:<protocol>)))
    This address works well with IP-SENDTO address peers (see above).
    Protocol 255 uses the raw socket with the IP header being part of the
    data.nl()
+   See the link(note about RECVFROM addresses)(NOTE_RECVFROM).nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE) nl()
    Useful options:
    link(pf)(OPTION_PROTOCOL_FAMILY),
@@ -443,7 +555,8 @@ label(ADDRESS_IP6_RECVFROM)dit(bf(tt(IP6-RECVFROM:<protocol>)))
 label(ADDRESS_IP_RECV)dit(bf(tt(IP-RECV:<protocol>)))
    Opens a raw IP socket of link(<protocol>)(TYPE_PROTOCOL). Depending on option link(pf)(OPTION_PROTOCOL_FAMILY), IP protocol version
    4 or 6 is used. It receives packets from multiple unspecified peers and merges the data.
-   No replies are possible.
+   No replies are possible, this is a read-only address, see options link(-u)(option_u) and
+   link(-U)(option_U), and link(dual addresses)(ADDRESS_DUAL).
    It can be, e.g., addressed by socat IP-SENDTO address peers.
    Protocol 255 uses the raw socket with the IP header being part of the
    data.nl()
@@ -473,7 +586,7 @@ label(ADDRESS_OPEN)dit(bf(tt(OPEN:<filename>)))
    Option groups: link(FD)(GROUP_FD),link(REG)(GROUP_REG),link(NAMED)(GROUP_NAMED),link(OPEN)(GROUP_OPEN) nl()
    Useful options:
    link(creat)(OPTION_O_CREAT),
-   link(excl)(OPTION_EXCL),
+   link(excl)(OPTION_O_EXCL),
    link(noatime)(OPTION_O_NOATIME),
    link(nofollow)(OPTION_NOFOLLOW),
    link(append)(OPTION_APPEND),
@@ -486,6 +599,7 @@ label(ADDRESS_OPEN)dit(bf(tt(OPEN:<filename>)))
    link(CREATE)(ADDRESS_CREAT),
    link(GOPEN)(ADDRESS_GOPEN),
    link(UNIX-CONNECT)(ADDRESS_UNIX_CONNECT)
+
 label(ADDRESS_OPENSSL_CONNECT)dit(bf(tt(OPENSSL:<host>:<port>)))
    Tries to establish a SSL connection to <port> [link(TCP
    service)(TYPE_TCP_SERVICE)] on  
@@ -501,14 +615,14 @@ label(ADDRESS_OPENSSL_CONNECT)dit(bf(tt(OPENSSL:<host>:<port>)))
    <host> parameter or the value of the 
    link(openssl-commonname)(OPTION_OPENSSL_COMMONNAME) option.
    Socat tries to match it against the certificates subject commonName,
-   and the certifications extension subjectAltName DNS names. Wildcards in the
+   and the certificates extension subjectAltName DNS names. Wildcards in the
    certificate are supported.nl() 
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(TCP)(GROUP_TCP),link(OPENSSL)(GROUP_OPENSSL),link(RETRY)(GROUP_RETRY) nl()
    Useful options:
+   link(min-proto-version)(OPTION_OPENSSL_MIN_PROTO_VERSION),
    link(cipher)(OPTION_OPENSSL_CIPHERLIST),
-   link(method)(OPTION_OPENSSL_METHOD),
    link(verify)(OPTION_OPENSSL_VERIFY),
-   link(commonname)(OPTION_OPENSSL_COMMONNAME)
+   link(commonname)(OPTION_OPENSSL_COMMONNAME),
    link(cafile)(OPTION_OPENSSL_CAFILE),
    link(capath)(OPTION_OPENSSL_CAPATH),
    link(certificate)(OPTION_OPENSSL_CERTIFICATE),
@@ -522,6 +636,7 @@ label(ADDRESS_OPENSSL_CONNECT)dit(bf(tt(OPENSSL:<host>:<port>)))
    See also:
    link(OPENSSL-LISTEN)(ADDRESS_OPENSSL_LISTEN),
    link(TCP)(ADDRESS_TCP_CONNECT)
+
 label(ADDRESS_OPENSSL_LISTEN)dit(bf(tt(OPENSSL-LISTEN:<port>)))
    Listens on tcp <port> [link(TCP service)(TYPE_TCP_SERVICE)].
    The IP version is 4 or the one specified with
@@ -534,10 +649,10 @@ label(ADDRESS_OPENSSL_LISTEN)dit(bf(tt(OPENSSL-LISTEN:<port>)))
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(TCP)(GROUP_TCP),link(LISTEN)(GROUP_LISTEN),link(OPENSSL)(GROUP_OPENSSL),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(RETRY)(GROUP_RETRY) nl()
    Useful options:
    link(pf)(OPTION_PROTOCOL_FAMILY),
+   link(min-proto-version)(OPTION_OPENSSL_MIN_PROTO_VERSION),
    link(cipher)(OPTION_OPENSSL_CIPHERLIST),
-   link(method)(OPTION_OPENSSL_METHOD),
    link(verify)(OPTION_OPENSSL_VERIFY),
-   link(commonname)(OPTION_OPENSSL_COMMONNAME)
+   link(commonname)(OPTION_OPENSSL_COMMONNAME),
    link(cafile)(OPTION_OPENSSL_CAFILE),
    link(capath)(OPTION_OPENSSL_CAPATH),
    link(certificate)(OPTION_OPENSSL_CERTIFICATE),
@@ -548,11 +663,80 @@ label(ADDRESS_OPENSSL_LISTEN)dit(bf(tt(OPENSSL-LISTEN:<port>)))
    link(range)(OPTION_RANGE),
    link(tcpwrap)(OPTION_TCPWRAPPERS),
    link(su)(OPTION_SUBSTUSER),
-   link(reuseaddr)(OPTION_REUSEADDR),
+   link(reuseaddr)(OPTION_SO_REUSEADDR),
    link(retry)(OPTION_RETRY)nl()
    See also:
    link(OPENSSL)(ADDRESS_OPENSSL_CONNECT),
    link(TCP-LISTEN)(ADDRESS_TCP_LISTEN)
+
+label(ADDRESS_OPENSSL_DTLS_CLIENT)dit(bf(tt(OPENSSL-DTLS-CLIENT:<host>:<port>)))
+   Tries to establish a DTLS connection to <port> [link(UDP
+   service)(TYPE_UDP_SERVICE)] on
+   <host> [link(IP address)(TYPE_IP_ADDRESS)] using UDP/IP version 4 or 6
+   depending on address specification, name resolution, or option
+   link(pf)(OPTION_PROTOCOL_FAMILY).nl()
+   Socat() checks the peer certificates subjectAltName or commonName against the addresses
+   option link(openssl-commonname)(OPTION_OPENSSL_COMMONNAME) or the host name.
+   Wildcards in the certificate are supported.nl()
+   Use socat() option link(-b)(option_b) to make datagrams small enough to fit with overhead
+   on the network. Use option link(-T)(option_T) to prevent indefinite hanging when peer went down quietly.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),COMMENT(link(UDP)(GROUP_UDP),)link(OPENSSL)(GROUP_OPENSSL),link(RETRY)(GROUP_RETRY) nl()
+   Useful options:
+   link(min-proto-version)(OPTION_OPENSSL_MIN_PROTO_VERSION),
+   link(cipher)(OPTION_OPENSSL_CIPHERLIST),
+   link(verify)(OPTION_OPENSSL_VERIFY),
+   link(commonname)(OPTION_OPENSSL_COMMONNAME),
+   link(cafile)(OPTION_OPENSSL_CAFILE),
+   link(capath)(OPTION_OPENSSL_CAPATH),
+   link(certificate)(OPTION_OPENSSL_CERTIFICATE),
+   link(key)(OPTION_OPENSSL_KEY),
+   link(compress)(OPTION_OPENSSL_COMPRESS),
+   link(bind)(OPTION_BIND),
+   link(pf)(OPTION_PROTOCOL_FAMILY),
+   link(sourceport)(OPTION_SOURCEPORT),
+   link(retry)(OPTION_RETRY),
+   link(rcvtimeo)(OPTION_SO_RCVTIMOE)nl()
+   See also:
+   link(OPENSSL-DTLS-SERVER)(ADDRESS_OPENSSL_DTLS_SERVER),
+   link(OPENSSL-CONNECT)(ADDRESS_OPENSSL_CONNECT),
+   link(UDP-CONNECT)(ADDRESS_UDP_CONNECT)
+
+label(ADDRESS_OPENSSL_DTLS_SERVER)dit(bf(tt(OPENSSL-DTLS-SERVER:<port>)))
+   Listens on UDP <port> [link(UDP service)(TYPE_UDP_SERVICE)].
+   The IP version is 4 or the one specified with
+   link(pf)(OPTION_PROTOCOL_FAMILY). When a
+   connection is accepted, this address behaves as DTLS server.nl()
+   Note: You probably want to use the link(certificate)(OPTION_OPENSSL_CERTIFICATE) option with this address.nl()
+   NOTE: The client certificate is only checked for validity against
+   link(cafile)(OPTION_OPENSSL_CAFILE) or link(capath)(OPTION_OPENSSL_CAPATH),
+   but not for match with the client's name or its IP address!
+   Use socat() option link(-b)(option_b) to make datagrams small enough to fit with overhead on the network.
+   Use option link(-T)(option_T) to prevent indefinite hanging when peer went down quietly.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),COMMENT(link(UDP)(GROUP_UDP),)link(LISTEN)(GROUP_LISTEN),link(OPENSSL)(GROUP_OPENSSL),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(RETRY)(GROUP_RETRY) nl()
+   Useful options:
+   link(pf)(OPTION_PROTOCOL_FAMILY),
+   link(min-proto-version)(OPTION_OPENSSL_MIN_PROTO_VERSION),
+   link(cipher)(OPTION_OPENSSL_CIPHERLIST),
+   link(verify)(OPTION_OPENSSL_VERIFY),
+   link(commonname)(OPTION_OPENSSL_COMMONNAME),
+   link(cafile)(OPTION_OPENSSL_CAFILE),
+   link(capath)(OPTION_OPENSSL_CAPATH),
+   link(certificate)(OPTION_OPENSSL_CERTIFICATE),
+   link(key)(OPTION_OPENSSL_KEY),
+   link(compress)(OPTION_OPENSSL_COMPRESS),
+   link(fork)(OPTION_FORK),
+   link(bind)(OPTION_BIND),
+   link(range)(OPTION_RANGE),
+   link(tcpwrap)(OPTION_TCPWRAPPERS),
+   link(su)(OPTION_SUBSTUSER),
+   link(reuseaddr)(OPTION_SO_REUSEADDR),
+   link(retry)(OPTION_RETRY)nl()
+   link(rcvtimeo)(OPTION_SO_RCVTIMOE)nl()
+   See also:
+   link(OPENSSL-DTLS-CLIENT)(ADDRESS_OPENSSL_DTLS_CLIENT),
+   link(OPENSSL-LISTEN)(ADDRESS_OPENSSL_LISTEN),
+   link(UDP-LISTEN)(ADDRESS_UDP_LISTEN)
+
 label(ADDRESS_NAMED_PIPE)dit(bf(tt(PIPE:<filename>)))
    If link(<filename>)(TYPE_FILENAME) already exists, it is opened.
    If it does not exist, a named pipe is created and opened. Beginning with
@@ -566,7 +750,7 @@ label(ADDRESS_NAMED_PIPE)dit(bf(tt(PIPE:<filename>)))
    Option groups: link(FD)(GROUP_FD),link(NAMED)(GROUP_NAMED),link(OPEN)(GROUP_OPEN) nl()
    Useful options:
    link(rdonly)(OPTION_RDONLY),
-   link(nonblock)(OPTION_NONBLOCK),
+   link(nonblock)(OPTION_O_NONBLOCK),
    link(group)(OPTION_GROUP),
    link(user)(OPTION_USER),
    link(mode)(OPTION_MODE),
@@ -574,21 +758,111 @@ label(ADDRESS_NAMED_PIPE)dit(bf(tt(PIPE:<filename>)))
    See also: link(unnamed pipe)(ADDRESS_UNNAMED_PIPE)
 label(ADDRESS_UNNAMED_PIPE)dit(bf(tt(PIPE)))
    Creates an unnamed pipe and uses it for reading and writing. It works as an
-   echo, because everything written 
-   to it appeares immediately as read data.nl()
+   echo, because everything written to it appears immediately as read
+   data.nl()
    Note: When socat tries to write more bytes than the pipe can queue (Linux
    2.4: 2048 bytes), socat might block. Consider, e.g., using
    option code(-b 2048) nl()
    Option groups: link(FD)(GROUP_FD) nl()
-   See also: link(named pipe)(ADDRESS_NAMED_PIPE)
+   See also: link(named pipe)(ADDRESS_NAMED_PIPE), link(SOCKETPAIR)(ADDRESS_SOCKETPAIR)
+label(ADDRESS_SOCKETPAIR)dit(bf(tt(SOCKETPAIR)))
+   Creates a socketpair and uses it for reading and writing. It works as an
+   echo, because everything written to it appears immediately as read
+   data. The default socket type is datagram, so it keeps packet boundaries.
+   nl()
+   Option groups: link(FD)(GROUP_FD) nl()
+   Useful options:
+   link(socktype)(OPTION_SO_TYPE)nl()
+   See also: link(unnamed pipe)(ADDRESS_UNNAMED_PIPE)
+
+label(ADDRESS_STALL)dit(bf(tt(STALL)))
+   The read part of this address never provides any data nor EOF; the write
+   part never gets ready for writing data. This might be useful for testing and
+   for some special scenarios.
+
+label(ADDRESS_TEXT)dit(bf(tt(TEXT:<string>)))
+   The text provided as parameter is taken as input data: it is buffered
+   in an internal pipe and then processed as usual. The standard conversions
+   are performed on the string, so you may check how parameters are parsed and
+   prepared which is critical for addresses like EXEC.nl()
+   Output on this address is sent to tt(stdout). Thus this address can replace
+   constructs like:nl()
+   bf(tt(echo "<string>" | socat STDIO TCP:<server>:<port>))nl()
+   with:nl()
+   bf(tt(socat TEXT:"<string>\n" TCP:<server>:<port>))nl()
+   Have a look at the link(example with sudo)(EXAMPLE_ADDRESS_TEXT) below.
+
+label(ADDRESS_POSIXMQ_READ)dit(bf(tt(POSIXMQ-READ:/<mqueue>)))
+   Opens or creates the specified POSIX message queue and reads messages
+   (packets). It keeps the packet boundaries.nl()
+   This is a read-only address, see options link(-u)(option_u) and
+   link(-U)(option_U) and link(dual addresses)(ADDRESS_DUAL).nl()
+   Socat() provides this address type only on Linux because POSIX MQ is based
+   on UNIX filedescriptors there.nl()
+   Useful options:
+   link(posixmq-priority)(OPTION_POSIXMQ_PRIORITY),
+   link(unlink-early)(OPTION_UNLINK_EARLY),
+   link(unlink-close)(OPTION_UNLINK_CLOSE),
+   link(o-nonblock)(OPTION_O_NONBLOCK),
+   link(o-creat)(OPTION_O_CREAT),
+   link(o-excl)(OPTION_O_EXCL),
+   link(umask)(OPTION_UMASK)
+
+label(ADDRESS_POSIXMQ_RECEIVE)dit(bf(tt(POSIXMQ-RECEIVE:/<mqueue>)))
+dit(bf(tt(POSIXMQ-RECV:/<mqueue>)))
+   Opens or creates the specified POSIX message queue and reads one message
+   (packet).nl()
+   This is a read-only address. See link(POSIXMQ-READ)(ADDRESS_POSIXMQ_READ)
+   for more info.nl()
+   Example: link(POSIX MQ recv with fork)(EXAMPLE_POSIXMQ_RECV_FORK)nl()
+   Useful options:
+   link(posixmq-priority)(OPTION_POSIXMQ_PRIORITY),
+   link(fork)(OPTION_FORK),
+   link(max-children)(OPTION_MAX_CHILDREN),
+   link(unlink-early)(OPTION_UNLINK_EARLY),
+   link(unlink-close)(OPTION_UNLINK_CLOSE),
+   link(o-creat)(OPTION_O_CREAT),
+   link(o-excl)(OPTION_O_EXCL),
+   link(umask)(OPTION_UMASK)
+
+label(ADDRESS_POSIXMQ_SEND)dit(bf(tt(POSIXMQ-SEND:/<mqueue>)))
+   Opens or creates the specified POSIX message queue and writes messages
+   (packets).nl()
+   This is a write-only address. See link(POSIXMQ-READ)(ADDRESS_POSIXMQ_READ)
+   for more info.nl()
+   (link(Example)(EXAMPLE_POSIXMQ_SEND))nl()
+   Useful options:
+   link(posixmq-priority)(OPTION_POSIXMQ_PRIORITY),
+   link(posixmq-flush)(OPTION_POSIXMQ_FLUSH),
+   link(fork)(OPTION_FORK),
+   link(max-children)(OPTION_MAX_CHILDREN),
+   link(unlink-early)(OPTION_UNLINK_EARLY),
+   link(unlink-close)(OPTION_UNLINK_CLOSE),
+   link(o-creat)(OPTION_O_CREAT),
+   link(o-excl)(OPTION_O_EXCL),
+   link(umask)(OPTION_UMASK)
+
+label(ADDRESS_POSIXMQ_WRITE)dit(bf(tt(POSIXMQ-WRITE:/<mqueue>)))
+   Does the same as link(POSIXMQ-SEND)(ADDRESS_POSIXMQ_SEND).
+
+label(ADDRESS_POSIXMQ_BIDIRECTIONAL)dit(bf(tt(POSIXMQ-BIDIRECTIONAL:/mqueue)))
+dit(bf(tt(POSIXMQ:/mqueue)))
+   Opens or creates the specified POSIX message queue in read and/or write mode
+   depending on context, then reads and/or writes messages (packets).
+   In bidirectional mode this is just another echo service. POSIXMQ refuses
+   bidirectional mode to prevent unwanted flushing of queue; use
+   POSIXMQ-BIDIRECTIONAL when needed.nl()
+   See link(POSIXMQ-READ)(ADDRESS_POSIXMQ_READ) and
+   link(POSIXMQ-SEND)(ADDRESS_POSIXMQ_SEND) for more info.
+
 label(ADDRESS_PROXY_CONNECT)dit(bf(tt(PROXY:<proxy>:<hostname>:<port>)))
    Connects to an HTTP proxy server on port 8080 using TCP/IP  version 4 or 6
    depending on address specification, name resolution, or option
    link(pf)(OPTION_PROTOCOL_FAMILY), and sends a CONNECT
    request for hostname:port. If the proxy grants access and succeeds to
    connect to the target, data transfer between socat and the target can
-   start. Note that the traffic need not be HTTP but can be an arbitrary
-   protocol. nl()
+   start (link(example)(EXAMPLE_PROXY_CONNECT)).
+   Note that the traffic need not be HTTP but can be an arbitrary protocol. nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(TCP)(GROUP_TCP),link(HTTP)(GROUP_HTTP),link(RETRY)(GROUP_RETRY) nl()
    Useful options:
    link(proxyport)(OPTION_PROXYPORT),
@@ -619,7 +893,7 @@ label(ADDRESS_PTY)dit(bf(tt(PTY)))
    See also:
    link(UNIX-LISTEN)(ADDRESS_UNIX_LISTEN),
    link(PIPE)(ADDRESS_NAMED_PIPE),
-   link(EXEC)(ADDRESS_EXEC), link(SYSTEM)(ADDRESS_SYSTEM)
+   link(EXEC)(ADDRESS_EXEC), link(SYSTEM)(ADDRESS_SYSTEM), link(SHELL)(ADDRESS_SHELL)
 label(ADDRESS_READLINE)dit(bf(tt(READLINE)))
    Uses GNU readline and history on stdio to allow editing and reusing input
    lines (link(example)(EXAMPLE_ADDRESS_READLINE)). This requires the GNU readline and 
@@ -634,7 +908,7 @@ label(ADDRESS_READLINE)dit(bf(tt(READLINE)))
 label(ADDRESS_SCTP_CONNECT)dit(bf(tt(SCTP-CONNECT:<host>:<port>)))
    Establishes an SCTP stream connection to the specified <host> [link(IP
    address)(TYPE_IP_ADDRESS)] and <port> [link(TCP service)(TYPE_TCP_SERVICE)]
-   using TCP/IP version 4 or 6 depending on address specification, name
+   using IP version 4 or 6 depending on address specification, name
    resolution, or option link(pf)(OPTION_PROTOCOL_FAMILY).nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(SCTP)(GROUP_SCTP),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY) nl()
    Useful options:
@@ -642,10 +916,11 @@ label(ADDRESS_SCTP_CONNECT)dit(bf(tt(SCTP-CONNECT:<host>:<port>)))
    link(pf)(OPTION_PROTOCOL_FAMILY),
    link(connect-timeout)(OPTION_CONNECT_TIMEOUT),
    link(tos)(OPTION_TOS),
-   link(mtudiscover)(OPTION_MTUDISCOVER),
+   link(mtudiscover)(OPTION_IP_MTU_DISCOVER),
+   link(mtudiscover6)(OPTION_IPV6_MTU_DISCOVER),
    link(sctp-maxseg)(OPTION_SCTP_MAXSEG),
    link(sctp-nodelay)(OPTION_SCTP_NODELAY),
-   link(nonblock)(OPTION_NONBLOCK),
+   link(nonblock)(OPTION_O_NONBLOCK),
    link(sourceport)(OPTION_SOURCEPORT),
    link(retry)(OPTION_RETRY),
    link(readbytes)(OPTION_READBYTES)nl()
@@ -661,8 +936,8 @@ label(ADDRESS_SCTP6_CONNECT)dit(bf(tt(SCTP6-CONNECT:<host>:<port>)))
    Like link(SCTP-CONNECT)(ADDRESS_SCTP_CONNECT), but only supports IPv6 protocol.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP6)(GROUP_IP6),link(SCTP)(GROUP_SCTP),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY) nl()
 label(ADDRESS_SCTP_LISTEN)dit(bf(tt(SCTP-LISTEN:<port>)))
-   Listens on <port> [link(TCP service)(TYPE_TCP_SERVICE)] and accepts a
-   TCP/IP connection. The IP version is 4 or the one specified with
+   Listens on <port> [link(TCP service)(TYPE_TCP_SERVICE)] and accepts an
+   SCTP connection. The IP version is 4 or the one specified with
    address option link(pf)(OPTION_PROTOCOL_FAMILY), socat option
    (link(-4)(option_4), link(-6)(option_6)), or environment variable link(SOCAT_DEFAULT_LISTEN_IP)(ENV_SOCAT_DEFAULT_LISTEN_IP).
    Note that opening
@@ -677,12 +952,12 @@ label(ADDRESS_SCTP_LISTEN)dit(bf(tt(SCTP-LISTEN:<port>)))
    link(pf)(OPTION_PROTOCOL_FAMILY),
    link(max-children)(OPTION_MAX_CHILDREN),
    link(backlog)(OPTION_BACKLOG),
+   link(accept-timeout)(OPTION_ACCEPT_TIMEOUT),
    link(sctp-maxseg)(OPTION_SCTP_MAXSEG),
    link(sctp-nodelay)(OPTION_SCTP_NODELAY),
    link(su)(OPTION_SUBSTUSER),
-   link(reuseaddr)(OPTION_REUSEADDR),
-   link(retry)(OPTION_RETRY),
-   link(cool-write)(OPTION_COOL_WRITE)nl()
+   link(reuseaddr)(OPTION_SO_REUSEADDR),
+   link(retry)(OPTION_RETRY)nl()
    See also:
    link(SCTP4-LISTEN)(ADDRESS_SCTP4_LISTEN),
    link(SCTP6-LISTEN)(ADDRESS_SCTP6_LISTEN),
@@ -696,6 +971,7 @@ label(ADDRESS_SCTP6_LISTEN)dit(bf(tt(SCTP6-LISTEN:<port>)))
    Like link(SCTP-LISTEN)(ADDRESS_SCTP_LISTEN), but only supports IPv6
    protocol.nl() 
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(IP6)(GROUP_IP6),link(SCTP)(GROUP_SCTP),link(RETRY)(GROUP_RETRY) nl()
+
 label(ADDRESS_SOCKET_CONNECT)dit(bf(tt(SOCKET-CONNECT:<domain>:<protocol>:<remote-address>)))
    Creates a stream socket using the first and second given socket parameters
    and tt(SOCK_STREAM) (see man NOEXPAND(socket(2))) and connects to the remote-address.
@@ -710,9 +986,7 @@ label(ADDRESS_SOCKET_CONNECT)dit(bf(tt(SOCKET-CONNECT:<domain>:<protocol>:<remot
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY)nl()
    Useful options:
    link(bind)(OPTION_BIND),
-   link(setsockopt-int)(OPTION_SETSOCKOPT_INT),
-   link(setsockopt-bin)(OPTION_SETSOCKOPT_BIN),
-   link(setsockopt-string)(OPTION_SETSOCKOPT_STRING)
+   link(setsockopt)(OPTION_SETSOCKOPT),
    nl()
    See also:
    link(TCP)(ADDRESS_TCP_CONNECT),
@@ -735,9 +1009,7 @@ label(ADDRESS_SOCKET_DATAGRAM)dit(bf(tt(SOCKET-DATAGRAM:<domain>:<type>:<protoco
    Useful options:
    link(bind)(OPTION_BIND),
    link(range)(OPTION_RANGE),
-   link(setsockopt-int)(OPTION_SETSOCKOPT_INT),
-   link(setsockopt-bin)(OPTION_SETSOCKOPT_BIN),
-   link(setsockopt-string)(OPTION_SETSOCKOPT_STRING)
+   link(setsockopt)(OPTION_SETSOCKOPT),
    nl()
    See also:
    link(UDP-DATAGRAM)(ADDRESS_UDP_DATAGRAM),
@@ -758,9 +1030,8 @@ label(ADDRESS_SOCKET_LISTEN)dit(bf(tt(SOCKET-LISTEN:<domain>:<protocol>:<local-a
    link(-g)(option_g).nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(RANGE)(GROUP_RANGE),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY)nl()
    Useful options:
-   link(setsockopt-int)(OPTION_SETSOCKOPT_INT),
-   link(setsockopt-bin)(OPTION_SETSOCKOPT_BIN),
-   link(setsockopt-string)(OPTION_SETSOCKOPT_STRING)
+   link(setsockopt)(OPTION_SETSOCKOPT),
+   link(setsockopt-listen)(OPTION_SETSOCKOPT_LISTEN),
    nl()
    See also:
    link(TCP)(ADDRESS_TCP_LISTEN),
@@ -779,9 +1050,8 @@ label(ADDRESS_SOCKET_RECV)dit(bf(tt(SOCKET-RECV:<domain>:<type>:<protocol>:<loca
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(RANGE)(GROUP_RANGE)nl()
    Useful options:
    link(range)(OPTION_RANGE),
-   link(setsockopt-int)(OPTION_SETSOCKOPT_INT),
-   link(setsockopt-bin)(OPTION_SETSOCKOPT_BIN),
-   link(setsockopt-string)(OPTION_SETSOCKOPT_STRING)
+   link(setsockopt)(OPTION_SETSOCKOPT),
+   link(setsockopt-listen)(OPTION_SETSOCKOPT_LISTEN)
    nl()
    See also:
    link(UDP-RECV)(ADDRESS_UDP_RECV),
@@ -798,13 +1068,13 @@ label(ADDRESS_SOCKET_RECVFROM)dit(bf(tt(SOCKET-RECVFROM:<domain>:<type>:<protoco
    to find the appropriate values. The local-address must be the
    link(data)(TYPE_DATA) representation of a sockaddr structure without
    sa_family and (BSD) sa_len components.nl()
+   See the link(note about RECVFROM addresses)(NOTE_RECVFROM).nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE)nl()
    Useful options:
    link(fork)(OPTION_FORK),
    link(range)(OPTION_RANGE),
-   link(setsockopt-int)(OPTION_SETSOCKOPT_INT),
-   link(setsockopt-bin)(OPTION_SETSOCKOPT_BIN),
-   link(setsockopt-string)(OPTION_SETSOCKOPT_STRING)
+   link(setsockopt)(OPTION_SETSOCKOPT),
+   link(setsockopt-listen)(OPTION_SETSOCKOPT_LISTEN)
    nl()
    See also:
    link(UDP-RECVFROM)(ADDRESS_UDP_RECVFROM),
@@ -824,9 +1094,8 @@ label(ADDRESS_SOCKET_SENDTO)dit(bf(tt(SOCKET-SENDTO:<domain>:<type>:<protocol>:<
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET)nl()
    Useful options:
    link(bind)(OPTION_BIND),
-   link(setsockopt-int)(OPTION_SETSOCKOPT_INT),
-   link(setsockopt-bin)(OPTION_SETSOCKOPT_BIN),
-   link(setsockopt-string)(OPTION_SETSOCKOPT_STRING)
+   link(setsockopt)(OPTION_SETSOCKOPT),
+   link(setsockopt-listen)(OPTION_SETSOCKOPT_LISTEN)
    nl()
    See also:
    link(UDP-SENDTO)(ADDRESS_UDP_SENDTO),
@@ -835,6 +1104,18 @@ label(ADDRESS_SOCKET_SENDTO)dit(bf(tt(SOCKET-SENDTO:<domain>:<type>:<protocol>:<
    link(SOCKET-DATAGRAM)(ADDRESS_SOCKET_DATAGRAM),
    link(SOCKET-RECV)(ADDRESS_SOCKET_RECV)
    link(SOCKET-RECVFROM)(ADDRESS_SOCKET_RECVFROM)
+label(ADDRESS_ACCEPT_FD)dit(bf(tt(ACCEPT-FD:<fdnum>)))
+   Expects a listening socket in <fdnum> and accepts one or (with option
+   link(fork)(OPTION_FORK)) more connections. This address type is useful under
+   systemd control with "inetd mode".nl()
+   Example: (link(example)(EXAMPLE_ADDRESS_ACCEPT_FD))nl()
+   Option groups: link(FD)(GROUP_FD), link(SOCKET)(GROUP_SOCKET), link(TCP)(GROUP_TCP), link(CHILD)(GROUP_CHILD), link(RETRY)(GROUP_RETRY)nl()
+   Useful options:
+   link(fork)(OPTION_FORK),
+   link(range)(OPTION_RANGE),
+   link(sourceport)(OPTION_SOURCEPORT),
+   link(lowport)(OPTION_LOWPORT),
+   link(tcpwrap)(OPTION_TCPWRAPPERS)
 label(ADDRESS_SOCKS4)dit(bf(tt(SOCKS4:<socks-server>:<host>:<port>)))
    Connects via <socks-server> [link(IP address)(TYPE_IP_ADDRESS)]
    to <host> [link(IPv4 address)(TYPE_IPV4_ADDRESS)]
@@ -849,19 +1130,61 @@ label(ADDRESS_SOCKS4)dit(bf(tt(SOCKS4:<socks-server>:<host>:<port>)))
    link(pf)(OPTION_PROTOCOL_FAMILY),
    link(retry)(OPTION_RETRY)nl()
    See also:
+   link(SOCKS5)(ADDRESS_SOCKS5_CONNECT),
    link(SOCKS4A)(ADDRESS_SOCKS4A),
    link(PROXY)(ADDRESS_PROXY_CONNECT),
    link(TCP)(ADDRESS_TCP_CONNECT)
+
 label(ADDRESS_SOCKS4A)dit(bf(tt(SOCKS4A:<socks-server>:<host>:<port>)))
    like link(SOCKS4)(ADDRESS_SOCKS4), but uses socks protocol version 4a, thus
    leaving host name resolution to the socks server.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(TCP)(GROUP_TCP),link(SOCKS4)(GROUP_SOCKS),link(RETRY)(GROUP_RETRY) nl()
+
+label(ADDRESS_SOCKS5_CONNECT)dit(bf(tt(SOCKS5-CONNECT:<socks-server>:<socks-port>:<target-host>:<target-port>)))
+dit(bf(tt(SOCKS5-CONNECT:<socks-server>:<target-host>:<target-port>)))
+   Connects via <socks-server> [link(IP address)(TYPE_IP_ADDRESS)]
+   to <target-host> [link(IPv4 address)(TYPE_IPV4_ADDRESS)]
+   on <target-port> [link(TCP service)(TYPE_TCP_SERVICE)],
+   using socks version 5 protocol over TCP. Currently no authentication mechanism is provided.nl()
+   Option groups: link(FD)(GROUP_FD), link(SOCKET)(GROUP_SOCKET), link(IP4)(GROUP_IP4), link(IP6)(GROUP_IP6), link(TCP)(GROUP_TCP), link(CHILD)(GROUP_CHILD), link(RETRY)(GROUP_RETRY)nl()
+   Useful options:
+   link(socksport)(OPTION_SOCKSPORT),
+   link(socksuser)(OPTION_SOCKSUSER),
+   link(sockspass)(OPTION_SOCKSPASS),
+   link(sourceport)(OPTION_SOURCEPORT),
+   link(pf)(OPTION_PROTOCOL_FAMILY),
+   link(retry)(OPTION_RETRY)nl()
+   See also:
+   link(SOCKS5-LISTEN)(ADDRESS_SOCKS5_LISTEN),
+   link(SOCKS4)(ADDRESS_SOCKS4),
+   link(SOCKS4A)(ADDRESS_SOCKS4A),
+   link(PROXY)(ADDRESS_PROXY_CONNECT),
+   link(TCP)(ADDRESS_TCP_CONNECT)
+
+label(ADDRESS_SOCKS5_LISTEN)dit(bf(tt(SOCKS5-LISTEN:<socks-server>:<socks-port>:<listen-host>:<listen-port>)))
+dit(bf(tt(SOCKS5-LISTEN:<socks-server>:<listen-host>:<listen-port>)))
+   Connects to <socks-server> [link(IP address)(TYPE_IP_ADDRESS)]
+   using socks version 5 protocol over TCP
+   and makes it listen for incoming connections on <listen-port> [link(TCP service)(TYPE_TCP_SERVICE)], binding to <-listen-host> [link(IPv4 address)(TYPE_IPV4_ADDRESS)]
+   Currently not authentication mechanism is provided.nl()
+   Option groups: link(FD)(GROUP_FD), link(SOCKET)(GROUP_SOCKET), link(IP4)(GROUP_IP4), link(IP6)(GROUP_IP6), link(TCP)(GROUP_TCP), link(CHILD)(GROUP_CHILD), link(RETRY)(GROUP_RETRY)nl()
+   Useful options:
+   link(sourceport)(OPTION_SOURCEPORT),
+   link(pf)(OPTION_PROTOCOL_FAMILY),
+   link(retry)(OPTION_RETRY)nl()
+   See also:
+   link(SOCKS5-CONNECT)(ADDRESS_SOCKS5_CONNECT),
+
 label(ADDRESS_STDERR)dit(bf(tt(STDERR)))
    Uses file descriptor 2.nl()
+   This is a write-only address, see options link(-u)(option_u) and
+   link(-U)(option_U), and link(dual addresses)(ADDRESS_DUAL).nl()
    Option groups: link(FD)(GROUP_FD) (link(TERMIOS)(GROUP_TERMIOS),link(REG)(GROUP_REG),link(SOCKET)(GROUP_SOCKET)) nl()
    See also: link(FD)(ADDRESS_FD)
 label(ADDRESS_STDIN)dit(bf(tt(STDIN)))
    Uses file descriptor 0.nl()
+   This is a read-only address, see options link(-u)(option_u) and
+   link(-U)(option_U), and link(dual addresses)(ADDRESS_DUAL).nl()
    Option groups: link(FD)(GROUP_FD) (link(TERMIOS)(GROUP_TERMIOS),link(REG)(GROUP_REG),link(SOCKET)(GROUP_SOCKET)) nl()
    Useful options:
    link(readbytes)(OPTION_READBYTES)nl()
@@ -874,8 +1197,39 @@ label(ADDRESS_STDIO)dit(bf(tt(STDIO)))
    See also: link(FD)(ADDRESS_FD)
 label(ADDRESS_STDOUT)dit(bf(tt(STDOUT)))
    Uses file descriptor 1.nl()
+   This is a write-only address, see options link(-u)(option_u) and
+   link(-U)(option_U), and link(dual addresses)(ADDRESS_DUAL).nl()
    Option groups: link(FD)(GROUP_FD) (link(TERMIOS)(GROUP_TERMIOS),link(REG)(GROUP_REG),link(SOCKET)(GROUP_SOCKET)) nl()
    See also: link(FD)(ADDRESS_FD)
+label(ADDRESS_SHELL)dit(bf(tt(SHELL:<shell-command>)))
+dit(bf(tt(SHELL)))
+   Forks a sub process that establishes communication with its parent process
+   and invokes the specified program with the configured shell ($SHELL).
+   Note that <shell-command> [link(string)(TYPE_STRING)] must
+   not contain ',' or "!!", and that ':' and shell meta characters may have to be
+   protected.
+   After successful program start, socat() writes data to stdin of the 
+   process and reads from its stdout.nl()
+   When invoked without parameter, this opens an interactive shell.
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(EXEC)(GROUP_EXEC),link(FORK)(GROUP_FORK),link(TERMIOS)(GROUP_TERMIOS) nl()
+   Useful options:
+   link(path)(OPTION_PATH),
+   link(fdin)(OPTION_FDIN),
+   link(fdout)(OPTION_FDOUT),
+   link(chroot)(OPTION_CHROOT),
+   link(su)(OPTION_SUBSTUSER),
+   link(su-d)(OPTION_SUBSTUSER_DELAYED),
+   link(nofork)(OPTION_NOFORK),
+   link(socktype)(OPTION_SO_TYPE),
+   link(pty)(OPTION_PTY),
+   link(stderr)(OPTION_STDERR),
+   link(ctty)(OPTION_CTTY),
+   link(setsid)(OPTION_SETSID),
+   link(pipes)(OPTION_PIPES),
+   link(umask)(OPTION_UMASK),
+   link(sigint)(OPTION_SIGINT),
+   link(sigquit)(OPTION_SIGQUIT)nl()
+   See also: link(EXEC)(ADDRESS_EXEC), link(SYSTEM)(ADDRESS_SYSTEM)
 label(ADDRESS_SYSTEM)dit(bf(tt(SYSTEM:<shell-command>)))
    Forks a sub process that establishes communication with its parent process
    and invokes the specified program with code(system()). Please note that
@@ -893,14 +1247,17 @@ label(ADDRESS_SYSTEM)dit(bf(tt(SYSTEM:<shell-command>)))
    link(su)(OPTION_SUBSTUSER),
    link(su-d)(OPTION_SUBSTUSER_DELAYED),
    link(nofork)(OPTION_NOFORK),
+   link(socktype)(OPTION_SO_TYPE),
    link(pty)(OPTION_PTY),
    link(stderr)(OPTION_STDERR),
    link(ctty)(OPTION_CTTY),
    link(setsid)(OPTION_SETSID),
    link(pipes)(OPTION_PIPES),
+   link(umask)(OPTION_UMASK),
    link(sigint)(OPTION_SIGINT),
-   link(sigquit)(OPTION_SIGQUIT)nl()
-   See also: link(EXEC)(ADDRESS_EXEC)
+   link(sigquit)(OPTION_SIGQUIT),
+   link(netns)(OPTION_NETNS)nl()
+   See also: link(EXEC)(ADDRESS_EXEC), link(SHELL)(ADDRESS_SHELL)
 label(ADDRESS_TCP_CONNECT)dit(bf(tt(TCP:<host>:<port>)))
    Connects to <port> [link(TCP service)(TYPE_TCP_SERVICE)] on
    <host> [link(IP address)(TYPE_IP_ADDRESS)] using TCP/IP version 4 or 6
@@ -908,17 +1265,19 @@ label(ADDRESS_TCP_CONNECT)dit(bf(tt(TCP:<host>:<port>)))
    link(pf)(OPTION_PROTOCOL_FAMILY).nl() 
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(TCP)(GROUP_TCP),link(RETRY)(GROUP_RETRY) nl()
    Useful options:
+   link(connect-timeout)(OPTION_CONNECT_TIMEOUT),
+   link(retry)(OPTION_RETRY),
+   link(sourceport)(OPTION_SOURCEPORT),
+   link(netns)(OPTION_NETNS),
    link(crnl)(OPTION_CRNL),
    link(bind)(OPTION_BIND),
    link(pf)(OPTION_PROTOCOL_FAMILY),
-   link(connect-timeout)(OPTION_CONNECT_TIMEOUT),
    link(tos)(OPTION_TOS),
-   link(mtudiscover)(OPTION_MTUDISCOVER),
+   link(mtudiscover)(OPTION_IP_MTU_DISCOVER),
+   link(mtudiscover6)(OPTION_IPV6_MTU_DISCOVER),
    link(mss)(OPTION_MSS),
-   link(nodelay)(OPTION_NODELAY),
-   link(nonblock)(OPTION_NONBLOCK),
-   link(sourceport)(OPTION_SOURCEPORT),
-   link(retry)(OPTION_RETRY),
+   link(nodelay)(OPTION_TCP_NODELAY),
+   link(nonblock)(OPTION_O_NONBLOCK),
    link(readbytes)(OPTION_READBYTES)nl()
    See also:
    link(TCP4)(ADDRESS_TCP4_CONNECT),
@@ -950,9 +1309,10 @@ label(ADDRESS_TCP_LISTEN)dit(bf(tt(TCP-LISTEN:<port>)))
    link(pf)(OPTION_PROTOCOL_FAMILY),
    link(max-children)(OPTION_MAX_CHILDREN),
    link(backlog)(OPTION_BACKLOG),
+   link(accept-timeout)(OPTION_ACCEPT_TIMEOUT),
    link(mss)(OPTION_MSS),
    link(su)(OPTION_SUBSTUSER),
-   link(reuseaddr)(OPTION_REUSEADDR),
+   link(reuseaddr)(OPTION_SO_REUSEADDR),
    link(retry)(OPTION_RETRY),
    link(cool-write)(OPTION_COOL_WRITE)nl()
    See also:
@@ -974,30 +1334,40 @@ label(ADDRESS_TCP6_LISTEN)dit(bf(tt(TCP6-LISTEN:<port>)))
    link(ipv6only)(OPTION_IPV6_V6ONLY)nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(IP6)(GROUP_IP6),link(TCP)(GROUP_TCP),link(RETRY)(GROUP_RETRY) nl()
 label(ADDRESS_TUN)dit(bf(tt(TUN[:<if-addr>/<bits>])))
-   Creates a Linux TUN/TAP device and optionally assignes it the address and
+   Creates a Linux TUN/TAP device and optionally assigns it the address and
    netmask given by the parameters. The resulting network interface is almost
    ready for use by other processes; socat serves its "wire side". This address
    requires read and write access to the tunnel cloning device, usually
    code(/dev/net/tun), as well as permission to set some tt(ioctl()s).
-   bf(Option iff-up is required to immediately activate the interface!)nl() 
-   Option groups: link(FD)(GROUP_FD),link(NAMED)(GROUP_NAMED),link(OPEN)(GROUP_OPEN),link(TUN)(GROUP_TUN) nl()
+   bf(Option iff-up is required to immediately activate the interface!)nl()
+   Note: If you intend to transfer packets between two Socat "wire sides" you
+   need a protocol that keeps packet boundaries, e.g.UDP; TCP might work with
+   option link(nodelay)(OPTION_TCP_NODELAY).nl()
+   Option groups: link(FD)(GROUP_FD),link(NAMED)(GROUP_NAMED),link(OPEN)(GROUP_OPEN),link(TUN)(GROUP_INTERFACE) nl()
    Useful options:
    link(iff-up)(OPTION_IFF_UP),
    link(tun-device)(OPTION_TUN_DEVICE),
    link(tun-name)(OPTION_TUN_NAME),
    link(tun-type)(OPTION_TUN_TYPE),
-   link(iff-no-pi)(OPTION_IFF_NO_PI) nl()
+   link(interface-mtu)(OPTION_INTERFACE_MTU),
+   link(iff-no-pi)(OPTION_IFF_NO_PI),
+   link(netns)(OPTION_NETNS)nl()
    See also:
    link(ip-recv)(ADDRESS_IP_RECV)
+
+label(ADDRESSES_UDP)
 label(ADDRESS_UDP_CONNECT)dit(bf(tt(UDP:<host>:<port>)))
    Connects to <port> [link(UDP service)(TYPE_UDP_SERVICE)] on
    <host> [link(IP address)(TYPE_IP_ADDRESS)] using UDP/IP version 4 or 6
    depending on address specification, name resolution, or option
    link(pf)(OPTION_PROTOCOL_FAMILY).nl()
-   Please note that,
-   due to UDP protocol properties, no real connection is established; data has
-   to be sent for `connecting' to the server, and no end-of-file condition can
-   be transported.nl()
+   Please note that, due to UDP protocol properties, no real connection is
+   established; data has to be sent for `connecting' to the server, and no
+   end-of-file condition can be transported.nl()
+   Since version 1.8.1.0, the socket sends, when shutting down, a zero length
+   UDP packet that might trigger EOF on the peer (implicit option
+   link(shut-null)(OPTION_SHUT_NULL)).
+   Restore old behaviour with option link(shut-none)(OPTION_SHUT_NONE).nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6) nl()
    Useful options:
    link(ttl)(OPTION_TTL),
@@ -1020,7 +1390,7 @@ label(ADDRESS_UDP6_CONNECT)dit(bf(tt(UDP6:<host>:<port>)))
 label(ADDRESS_UDP_DATAGRAM)dit(bf(tt(UDP-DATAGRAM:<address>:<port>)))
    Sends outgoing data to the specified address which may in particular be a
    broadcast or multicast address. Packets arriving on the local socket are
-   checked for the correct remote port and if their source addresses match
+   checked for the correct remote port only when option link(sourceport)(OPTION_SOURCEPORT) is used (this is a change with Socat() version 1.7.4.0) and if their source addresses match
    link(RANGE)(OPTION_RANGE) or link(TCPWRAP)(OPTION_TCPWRAPPERS)
    options. This address type can for example be used for implementing
    symmetric or asymmetric broadcast or multicast communications.nl()
@@ -1034,6 +1404,9 @@ label(ADDRESS_UDP_DATAGRAM)dit(bf(tt(UDP-DATAGRAM:<address>:<port>)))
    link(ip-multicast-ttl)(OPTION_IP_MULTICAST_TTL),
    link(ip-multicast-if)(OPTION_IP_MULTICAST_IF),
    link(ip-add-membership)(OPTION_IP_ADD_MEMBERSHIP),
+   link(ip-add-source-membership)(OPTION_IP_ADD_SOURCE_MEMBERSHIP),
+   link(ipv6-join-group)(OPTION_IPV6_JOIN_GROUP),
+   link(ipv6-join-source-group)(OPTION_IPV6_JOIN_SOURCE_GROUP),
    link(ttl)(OPTION_TTL),
    link(tos)(OPTION_TOS),
    link(sourceport)(OPTION_SOURCEPORT),
@@ -1061,11 +1434,14 @@ label(ADDRESS_UDP_LISTEN)dit(bf(tt(UDP-LISTEN:<port>)))
    [link(UDP service)(TYPE_UDP_SERVICE)] and `connects' back to sender.
    The accepted IP version is 4 or the one specified with option
    link(pf)(OPTION_PROTOCOL_FAMILY).
-   Please note that,
-   due to UDP protocol properties, no real connection is established; data has
-   to arrive from the peer first, and no end-of-file condition can be
-   transported. Note that opening  
-   this address usually blocks until a client connects.nl()
+   Please note that, due to UDP protocol properties, no real connection is
+   established; data has to arrive from the peer first, thus, opening 
+   this address usually blocks until a client connects. Furthermore,
+   no end-of-file condition is specified in UDP.nl()
+   Since version 1.8.1.0, the socket sends, when shutting down, a zero length
+   UDP packet that might trigger EOF on the peer (implicit option
+   link(shut-null)(OPTION_SHUT_NULL)).
+   Restore old behaviour with option link(shut-none)(OPTION_SHUT_NONE).nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6) nl()
    Useful options:
    link(fork)(OPTION_FORK),
@@ -1093,7 +1469,8 @@ label(ADDRESS_UDP_SENDTO)dit(bf(tt(UDP-SENDTO:<host>:<port>)))
    link(pf)(OPTION_PROTOCOL_FAMILY). It sends packets to and receives packets
    from that peer socket only.  
    This address effectively implements a datagram client.
-   It works well with socat UDP-RECVFROM and UDP-RECV address peers.nl()
+   It works well with socat UDP-RECVFROM and UDP-RECV address peers.
+   When the peer might send data first, link(UDP-DATAGRAM)(ADDRESS_UDP_DATAGRAM) is preferable.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6) nl()
    Useful options:
    link(ttl)(OPTION_TTL),
@@ -1123,11 +1500,16 @@ label(ADDRESS_UDP_RECVFROM)dit(bf(tt(UDP-RECVFROM:<port>)))
    UDP/IP version 4 or 6 
    depending on option link(pf)(OPTION_PROTOCOL_FAMILY).
    It receives one packet from an unspecified peer and may send one or more
-   answer packets to that peer. This mode is particularly useful with fork
-   option 
+   answer packets to that peer. This mode is particularly useful with
+   link(fork)(OPTION_FORK) option 
    where each arriving packet - from arbitrary peers - is handled by its own sub
    process. This allows a behaviour similar to typical UDP based servers like ntpd
    or named. This address works well with socat UDP-SENDTO address peers.nl()
+   label(NOTE_RECVFROM)Note: When the second address fails before entering the transfer loop the
+   packet is dropped. Use option link(retry)(OPTION_RETRY) or
+   link(forever)(OPTION_FOREVER) on the second address to avoid data loss.
+   When you know the peer address, link(UDP-DATAGRAM)(ADDRESS_UDP_DATAGRAM) is
+   preferable.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(CHILD)(GROUP_CHILD),link(RANGE)(GROUP_RANGE) nl()
    Useful options:
    link(fork)(OPTION_FORK),
@@ -1156,10 +1538,14 @@ label(ADDRESS_UDP_RECV)dit(bf(tt(UDP-RECV:<port>)))
    Creates a UDP socket on <port> [link(UDP service)(TYPE_UDP_SERVICE)] using UDP/IP version 4 or 6
    depending on option link(pf)(OPTION_PROTOCOL_FAMILY).
    It receives packets from multiple unspecified peers and merges the data.
-   No replies are possible. It works well with, e.g., socat UDP-SENDTO address peers; it behaves similar to a syslog server.nl()
+   No replies are possible. It works well with, e.g., socat
+   link(UDP-SENDTO)(ADDRESS_UDP_SENDTO) address peers; it behaves similar to a
+   syslog server.nl()
+   This is a read-only address, see options link(-u)(option_u) and
+   link(-U)(option_U), and link(dual addresses)(ADDRESS_DUAL).nl()
+   Note: if you need the link(fork)(OPTION_FORK) option, use link(UDP-RECVFROM)(ADDRESS_UDP_RECVFROM) in unidirectional mode (with link(option -u)(option_u)) instead.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP4)(GROUP_IP4),link(IP6)(GROUP_IP6),link(RANGE)(GROUP_RANGE) nl()
    Useful options:
-   link(fork)(OPTION_FORK),
    link(pf)(OPTION_PROTOCOL_FAMILY),
    link(bind)(OPTION_BIND),
    link(sourceport)(OPTION_SOURCEPORT),
@@ -1180,6 +1566,29 @@ label(ADDRESS_UDP4_RECV)dit(bf(tt(UDP4-RECV:<port>)))
 label(ADDRESS_UDP6_RECV)dit(bf(tt(UDP6-RECV:<port>)))
    Like link(UDP-RECV)(ADDRESS_UDP_RECV), but only supports IPv6 protocol.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(IP6)(GROUP_IP6),link(RANGE)(GROUP_RANGE)
+
+label(ADDRESS_UDPLITE)
+dit(bf(tt(UDPLITE-CONNECT:<host>:<port>)))
+dit(bf(tt(UDPLITE4-CONNECT:<host>:<port>)))
+dit(bf(tt(UDPLITE6-CONNECT:<host>:<port>)))
+dit(bf(tt(UDPLITE-DATAGRAM:<address>:<port>)))
+dit(bf(tt(UDPLITE4-DATAGRAM:<address>:<port>)))
+dit(bf(tt(UDPLITE6-DATAGRAM:<address>:<port>)))
+dit(bf(tt(UDPLITE-LISTEN:<port>)))
+dit(bf(tt(UDPLITE4-LISTEN:<port>)))
+dit(bf(tt(UDPLITE6-LISTEN:<port>)))
+dit(bf(tt(UDPLITE-SENDTO:<host>:<port>)))
+dit(bf(tt(UDPLITE4-SENDTO:<host>:<port>)))
+dit(bf(tt(UDPLITE6-SENDTO:<host>:<port>)))
+dit(bf(tt(UDPLITE-RECVFROM:<port>)))
+dit(bf(tt(UDPLITE4-RECVFROM:<port>)))
+dit(bf(tt(UDPLITE6-RECVFROM:<port>)))
+dit(bf(tt(UDPLITE-RECV:<port>)))
+dit(bf(tt(UDPLITE4-RECV:<port>)))
+dit(bf(tt(UDPLITE6-RECV:<port>)))
+   The UDPLITE addresses are almost identical to the related link(UDP addresses)(ADDRESSES_UDP)
+   but they use UDP-Lite protocol and have the additional link(UDPLITE option
+   group)(GROUP_UDPLITE).nl()
 
 label(ADDRESS_UNIX_CONNECT)dit(bf(tt(UNIX-CONNECT:<filename>)))
    Connects to link(<filename>)(TYPE_FILENAME) assuming it is a unixdomain()
@@ -1243,8 +1652,10 @@ label(ADDRESS_UNIX_RECVFROM)dit(bf(tt(UNIX-RECVFROM:<filename>)))
    This mode is particularly useful with fork option where each arriving packet - from arbitrary peers - is handled by its own sub process.
    This address works well with socat UNIX-SENDTO address peers.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(NAMED)(GROUP_NAMED),link(CHILD)(GROUP_CHILD),link(UNIX)(GROUP_SOCK_UNIX) nl()
+   See the link(note about RECVFROM addresses)(NOTE_RECVFROM).nl()
    Useful options:
    link(fork)(OPTION_FORK)nl()
+   link(umask)(OPTION_UMASK)nl()
    See also:
    link(UNIX-SENDTO)(ADDRESS_UNIX_SENDTO),
    link(UNIX-RECV)(ADDRESS_UNIX_RECV),
@@ -1255,9 +1666,13 @@ label(ADDRESS_UNIX_RECVFROM)dit(bf(tt(UNIX-RECVFROM:<filename>)))
 label(ADDRESS_UNIX_RECV)dit(bf(tt(UNIX-RECV:<filename>)))
    Creates a unixdomain() datagram socket [link(<filename>)(TYPE_FILENAME)].
    Receives packets from multiple unspecified peers and merges the data.
-   No replies are possible. It can be, e.g., addressed by socat UNIX-SENDTO address peers.
-   It behaves similar to a syslog server.
+   No replies are possible, this is a read-only address, see options link(-u)(option_u) and
+   link(-U)(option_U), and link(dual addresses)(ADDRESS_DUAL).
+   It can be, e.g., addressed by socat UNIX-SENDTO address peers.
+   It behaves similar to a syslog server.nl()
    Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(NAMED)(GROUP_NAMED),link(UNIX)(GROUP_SOCK_UNIX) nl()
+   Useful options:
+   link(umask)(OPTION_UMASK)nl()
    See also:
    link(UNIX-SENDTO)(ADDRESS_UNIX_SENDTO),
    link(UNIX-RECVFROM)(ADDRESS_UNIX_RECVFROM),
@@ -1278,6 +1693,34 @@ label(ADDRESS_UNIX_CLIENT)dit(bf(tt(UNIX-CLIENT:<filename>)))
    link(UNIX-SENDTO)(ADDRESS_UNIX_SENDTO),
    link(GOPEN)(ADDRESS_GOPEN)
 
+label(ADDRESS_VSOCK_CONNECT)dit(bf(tt(VSOCK-CONNECT:<cid>:<port>)))
+   Establishes a VSOCK stream connection to the specified <cid> [link(VSOCK
+   cid)(TYPE_VSOCK_ADDRESS)] and <port> [link(VSOCK port)(TYPE_VSOCK_PORT)].nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY) nl()
+   Useful options:
+   link(bind)(OPTION_BIND),
+   link(connect-timeout)(OPTION_CONNECT_TIMEOUT),
+   link(retry)(OPTION_RETRY),
+   link(readbytes)(OPTION_READBYTES)nl()
+   See also:
+   link(VSOCK-LISTEN)(ADDRESS_VSOCK_LISTEN),
+
+label(ADDRESS_VSOCK_LISTEN)dit(bf(tt(VSOCK-LISTEN:<port>)))
+   Listens on <port> [link(VSOCK port)(TYPE_VSOCK_PORT)] and accepts a
+   VSOCK connection.
+   Note that opening this address usually blocks until a client connects.nl()
+   Option groups: link(FD)(GROUP_FD),link(SOCKET)(GROUP_SOCKET),link(LISTEN)(GROUP_LISTEN),link(CHILD)(GROUP_CHILD),link(RETRY)(GROUP_RETRY) nl()
+   Useful options:
+   link(fork)(OPTION_FORK),
+   link(bind)(OPTION_BIND),
+   link(max-children)(OPTION_MAX_CHILDREN),
+   link(backlog)(OPTION_BACKLOG),
+   link(su)(OPTION_SUBSTUSER),
+   link(reuseaddr)(OPTION_SO_REUSEADDR),
+   link(retry)(OPTION_RETRY)nl()
+   See also:
+   link(VSOCK-CONNECT)(ADDRESS_VSOCK_CONNECT)
+
 dit(bf(tt(ABSTRACT-CONNECT:<string>)))
 dit(bf(tt(ABSTRACT-LISTEN:<string>)))
 dit(bf(tt(ABSTRACT-SENDTO:<string>)))
@@ -1286,10 +1729,12 @@ dit(bf(tt(ABSTRACT-RECV:<string>)))
 dit(bf(tt(ABSTRACT-CLIENT:<string>)))
    The ABSTRACT addresses are almost identical to the related UNIX addresses
    except that they do not address file system based sockets but an alternate
-   unixdomain() address space. To archieve this the socket address strings are
+   unixdomain() address space. To achieve this the socket address strings are
    prefixed with "\0" internally. This feature is available (only?) on Linux.
    Option groups are the same as with the related UNIX addresses, except that
-   the ABSTRACT addresses are not member of the NAMED group.
+   the ABSTRACT addresses are not member of the NAMED group.nl()
+   Useful options:
+   link(netns)(OPTION_NETNS)
 enddit()
 
 
@@ -1361,55 +1806,55 @@ provides another, non-fd based mechanism.
 For these options, it depends on the actual address type and its option groups 
 which mechanism is used. The second, non-fd based mechanism is prioritized.
 startdit()
-label(OPTION_CLOEXEC)dit(bf(tt(cloexec=<bool>)))
+label(OPTION_CLOEXEC)dit(bf(tt(cloexec[=<bool>])))
    Sets the code(FD_CLOEXEC) flag with the code(fcntl()) system call to value
    link(<bool>)(TYPE_BOOL). If set,
    the file descriptor is closed on code(exec()) family function calls. Socat()
    internally handles 
    this flag for the fds it controls, so in most cases there will be no need to
    apply this option. 
-label(OPTION_SETLK_WR)dit(bf(tt(setlk)))
+label(OPTION_SETLK_WR)dit(bf(tt(setlk[=<bool>])))
    Tries to set a discretionary write lock to the whole file using the code(fcntl(fd,
    F_SETLK, ...)) system call. If the file is already locked, this call results
    in an error. 
    On Linux, when the file permissions for group are "S" (g-x,g+s), and the
    file system is locally mounted with the "mand" option, the lock is
    mandatory, i.e. prevents other processes from opening the file.
-label(OPTION_SETLKW_WR)dit(bf(tt(setlkw)))
+label(OPTION_SETLKW_WR)dit(bf(tt(setlkw[=<bool>])))
    Tries to set a discretionary waiting write lock to the whole file using the
    code(fcntl(fd, F_SETLKW, ...)) system call. If the file is already locked,
    this call blocks. 
    See option link(setlk)(OPTION_SETLK_WR) for information about making this
    lock mandatory. 
-label(OPTION_SETLK_RD)dit(bf(tt(setlk-rd)))
+label(OPTION_SETLK_RD)dit(bf(tt(setlk-rd[=<bool>])))
    Tries to set a discretionary read lock to the whole file using the code(fcntl(fd,
    F_SETLK, ...)) system call. If the file is already write locked, this call
    results in an error. 
    See option link(setlk)(OPTION_SETLK_WR) for information about making this
    lock mandatory. 
-label(OPTION_SETLKW_RD)dit(bf(tt(setlkw-rd)))
+label(OPTION_SETLKW_RD)dit(bf(tt(setlkw-rd[=<bool>])))
    Tries to set a discretionary waiting read lock to the whole file using the
    code(fcntl(fd, F_SETLKW, ...)) system call. If the file is already write
    locked, this call blocks. 
    See option link(setlk)(OPTION_SETLK_WR) for information about making this
    lock mandatory. 
-label(OPTION_FLOCK_EX)dit(bf(tt(flock-ex)))
+label(OPTION_FLOCK_EX)dit(bf(tt(flock-ex[=<bool>])))
    Tries to set a blocking exclusive advisory lock to the file using the
    code(flock(fd, LOCK_EX)) system call. Socat() hangs in this call if the file
    is locked by another process.
-label(OPTION_FLOCK_EX_NB)dit(bf(tt(flock-ex-nb)))
+label(OPTION_FLOCK_EX_NB)dit(bf(tt(flock-ex-nb[=<bool>])))
    Tries to set a nonblocking exclusive advisory lock to the file using the
    code(flock(fd, LOCK_EX|LOCK_NB)) system call. If the file is already locked,
    this option results in an error.
-label(OPTION_FLOCK_SH)dit(bf(tt(flock-sh)))
+label(OPTION_FLOCK_SH)dit(bf(tt(flock-sh[=<bool>])))
    Tries to set a blocking shared advisory lock to the file using the
    code(flock(fd, LOCK_SH)) system call. Socat() hangs in this call if the file
    is locked by another process.
-label(OPTION_FLOCK_SH_NB)dit(bf(tt(flock-sh-nb)))
+label(OPTION_FLOCK_SH_NB)dit(bf(tt(flock-sh-nb[=<bool>])))
    Tries to set a nonblocking shared advisory lock to the file using the
    code(flock(fd, LOCK_SH|LOCK_NB)) system call. If the file is already locked,
    this option results in an error.
-label(OPTION_LOCK)dit(bf(tt(lock)))
+label(OPTION_LOCK)dit(bf(tt(lock[=<bool>])))
    Sets a blocking lock on the file. Uses the setlk or flock mechanism
    depending on availability on the particular platform. If both are available,
    the POSIX variant (setlkw) is used.
@@ -1447,47 +1892,52 @@ label(OPTION_MODE)dit(bf(tt(mode=<mode>)))
    system calls, socat() uses the code(chmod()) system call after opening the
    filesystem entry or binding to the unixdomain() socket (race condition!).
    Otherwise, socat() sets the mode of the stream
-   using code(fchmod()). 
-   These calls might require ownership or root privilege.
+   using code(fchmod()) which, btw, might not have any effect.nl()
+   These calls might require ownership or root privilege.nl()
+   Note: this option can only tighten the permissions implied by processes
+   umask. See option link(umask)(OPTION_UMASK) to loosen permissions.
 label(OPTION_PERM_LATE)dit(bf(tt(perm-late=<mode>)))
    Sets the permissions of the fd to value <mode>
    [link(mode_t)(TYPE_MODE_T)] using the code(fchmod()) system call after
    opening or connecting the channel.
    This is useful only on file system entries. 
-label(OPTION_APPEND)dit(bf(tt(append=<bool>)))
+label(OPTION_APPEND)dit(bf(tt(append[=<bool>])))
    Always writes data to the actual end of file.
    If the address is member of the OPEN option group, 
    socat() uses the code(O_APPEND) flag with the code(open()) system call
    (link(example)(EXAMPLE_OPTION_APPEND)).
    Otherwise, socat() applies the code(fcntl(fd, F_SETFL, O_APPEND)) call.
-label(OPTION_NONBLOCK)dit(bf(tt(nonblock=<bool>)))
+label(OPTION_O_NONBLOCK)dit(bf(tt(nonblock[=<bool>])))
    Tries to open or use file in nonblocking mode. Its only effects are that the
    code(connect()) call of TCP addresses does not block, and that opening a
    named pipe for reading does not block.
    If the address is member of the OPEN option group,
    socat() uses the code(O_NONBLOCK) flag with the code(open()) system call.
    Otherwise, socat() applies the code(fcntl(fd, F_SETFL, O_NONBLOCK)) call.
-COMMENT(label(OPTION_NDELAY)dit(bf(tt(ndelay=<bool>)))
+COMMENT(label(OPTION_NDELAY)dit(bf(tt(ndelay[=<bool>])))
    Tries to open or use file in nonblocking mode. Has no effect because socat()
    works with code(select()).) 
-COMMENT(label(OPTION_ASYNC)dit(bf(tt(async=<bool>)))
+COMMENT(label(OPTION_ASYNC)dit(bf(tt(async[=<bool>])))
    Enables SIGIO for this fd. Has no effect, because socat() ignores SIGIO.)
-label(OPTION_O_BINARY)dit(bf(tt(binary)))
+label(OPTION_O_BINARY)dit(bf(tt(binary[=<bool>])))
    Opens the file in binary mode to avoid implicit line terminator
    conversions (Cygwin).
-label(OPTION_O_TEXT)dit(bf(tt(text)))
+label(OPTION_O_TEXT)dit(bf(tt(text[=<bool>])))
    Opens the file in text mode to force implicit line terminator conversions
    (Cygwin).
-label(OPTION_O_NOINHERIT)dit(bf(tt(noinherit)))
+label(OPTION_O_NOINHERIT)dit(bf(tt(noinherit[=<bool>])))
    Does not keep this file open in a spawned process (Cygwin).
-label(OPTION_COOL_WRITE)dit(bf(tt(cool-write)))
+label(OPTION_COOL_WRITE)dit(bf(tt(cool-write[=<bool>])))
    Takes it easy when write fails with EPIPE or ECONNRESET and logs the message
    with em(notice) level instead of em(error).
    This prevents the log file from being filled with useless error messages
-   when socat is used as a high volume server or proxy where clients often
-   abort the connection.nl()
-   This option is experimental.
-label(OPTION_END_CLOSE)dit(bf(tt(end-close)))
+   when socat() is used as a high volume server or proxy where clients often
+   abort the connection. Use this option only with option
+   link(fork)(OPTION_FORK) because otherwise it might cause socat() to exit
+   with code 0 even on failure.nl()
+   This option is deprecated, consider using
+   link(option children-shutup)(OPTION_CHILDRED_SHUTUP) instead.
+label(OPTION_END_CLOSE)dit(bf(tt(end-close[=<bool>])))
    Changes the (address dependent) method of ending a connection to just close
    the file descriptors. This is useful when the connection is to be reused by
    or shared with other processes (link(example)(EXAMPLE_END_CLOSE)).nl()
@@ -1498,21 +1948,21 @@ label(OPTION_END_CLOSE)dit(bf(tt(end-close)))
    Similarly, when an address of type EXEC or SYSTEM is ended, socat usually
    will explicitly kill the sub process. With this option, it will just close
    the file descriptors.
-label(OPTION_SHUT_NONE)dit(bf(tt(shut-none)))
+label(OPTION_SHUT_NONE)dit(bf(tt(shut-none[=<bool>])))
    Changes the (address dependent) method of shutting down the write part of a
    connection to not do anything.
-label(OPTION_SHUT_DOWN)dit(bf(tt(shut-down)))
+label(OPTION_SHUT_DOWN)dit(bf(tt(shut-down[=<bool>])))
    Changes the (address dependent) method of shutting down the write part of a
    connection to NOEXPAND(shutdown(fd, SHUT_WR)). Is only useful with sockets.
-label(OPTION_SHUT_CLOSE)dit(bf(tt(shut-close)))
+label(OPTION_SHUT_CLOSE)dit(bf(tt(shut-close[=<bool>])))
    Changes the (address dependent) method of shutting down the write part of a
    connection to NOEXPAND(close(fd)).
-label(OPTION_SHUT_NULL)dit(bf(tt(shut-null)))
+label(OPTION_SHUT_NULL)dit(bf(tt(shut-null[=<bool>])))
    When one address indicates EOF, socat() will send a zero sized packet to the
    write channel of the other address to transfer the EOF condition. This is
    useful with UDP and other datagram protocols. Has been tested against
    netcat and socat with option link(null-eof)(OPTION_NULL_EOF).
-label(OPTION_NULL_EOF)dit(bf(tt(null-eof)))
+label(OPTION_NULL_EOF)dit(bf(tt(null-eof[=<bool>])))
    Normally socat() will ignore empty (zero size payload) packets arriving on
    datagram sockets, so it survives port scans. With this option socat()
    interprets empty datagram packets as EOF indicator (see
@@ -1543,6 +1993,8 @@ startdit()enddit()nl()
 label(GROUP_NAMED)em(bf(NAMED option group))
 
 These options work on file system entries.nl()
+Please note that, with UNIX domain client addresses, this means the bind entry,
+not the target/peer entry.nl()
 See also options link(user)(OPTION_USER), link(group)(OPTION_GROUP), and
 link(mode)(OPTION_MODE).
 
@@ -1561,28 +2013,23 @@ label(OPTION_PERM_EARLY)dit(bf(tt(perm-early=<mode>)))
    before accessing it, using the 
    code(chmod()) system call. This call might require ownership or root
    privilege. 
-label(OPTION_UMASK)dit(bf(tt(umask=<mode>)))
-   Sets the umask of the process to <mode> [link(mode_t)(TYPE_MODE_T)] before
-   accessing the file system entry (useful 
-   with unixdomain() sockets!). This call might affect all further operations
-   of the socat() process!  
-label(OPTION_UNLINK_EARLY)dit(bf(tt(unlink-early)))
+label(OPTION_UNLINK_EARLY)dit(bf(tt(unlink-early[=<bool>])))
    Unlinks (removes) the file before opening it and even before applying
    user-early etc. 
-label(OPTION_UNLINK)dit(bf(tt(unlink)))
+label(OPTION_UNLINK)dit(bf(tt(unlink[=<bool>])))
    Unlinks (removes) the file before accessing it, but after user-early etc.
-label(OPTION_UNLINK_LATE)dit(bf(tt(unlink-late)))
+label(OPTION_UNLINK_LATE)dit(bf(tt(unlink-late[=<bool>])))
    Unlinks (removes) the file after opening it to make it inaccessible for
    other processes after a short race condition. 
-label(OPTION_UNLINK_CLOSE)dit(bf(tt(unlink-close)))
-   Removes the addresses file system entry when closing the address.
+label(OPTION_UNLINK_CLOSE)dit(bf(tt(unlink-close[=<bool>])))
+   Controls removal of the addresses file system entry when closing the address.
    For link(named pipes)(ADDRESS_NAMED_PIPE),
-   link(listening unix domain sockets)(ADDRESS_UNIX_LISTEN),
+   link(UNIX domain sockets)(ADDRESS_UNIX_LISTEN),
    and the link(symbolic links)(OPTION_SYMBOLIC_LINK) of link(pty addresses)(ADDRESS_PTY),
-   the default is 1; for link(created files)(ADDRESS_CREAT),
-   link(opened files)(ADDRESS_OPEN),
-   link(generic opened files)(ADDRESS_GOPEN), and
-   link(client unix domain sockets)(ADDRESS_UNIX_CONNECT) the default is 0.
+   the default is remove (1); for link(created files)(ADDRESS_CREAT),
+   link(opened files)(ADDRESS_OPEN), and
+   link(generic opened files)(ADDRESS_GOPEN) the default is keep (0).
+   Setting this option to 1 removes the entry, 0 keeps it. No value means 1.
 enddit()
 
 startdit()enddit()nl()
@@ -1591,46 +2038,48 @@ startdit()enddit()nl()
 label(GROUP_OPEN)em(bf(OPEN option group))
 
 The OPEN group options allow setting flags with the code(open()) system call. 
-E.g., option `creat' sets the code(O_CREAT) flag.nl()
+E.g., option `creat' sets the code(O_CREAT) flag. When the used address does
+not use code(open()) (e.g.STDIO), the code(fcntl(..., F_SETFL, ...)) call is
+used instead.nl()
 See also options link(append)(OPTION_APPEND) and
-link(nonblock)(OPTION_NONBLOCK).
+link(nonblock)(OPTION_O_NONBLOCK).
 startdit()
-label(OPTION_O_CREAT)dit(bf(tt(creat=<bool>)))
+label(OPTION_O_CREAT)dit(bf(tt(creat[=<bool>])))
    Creates the file if it does not exist (link(example)(EXAMPLE_OPTION_CREAT)).
-label(OPTION_DSYNC)dit(bf(tt(dsync=<bool>)))
+label(OPTION_DSYNC)dit(bf(tt(dsync[=<bool>])))
    Blocks code(write()) calls until metainfo is physically written to media.
-label(OPTION_EXCL)dit(bf(tt(excl=<bool>)))
+label(OPTION_O_EXCL)dit(bf(tt(excl[=<bool>])))
    With option creat, if file exists this is an error.
-label(OPTION_LARGEFILE)dit(bf(tt(largefile=<bool>)))
+label(OPTION_LARGEFILE)dit(bf(tt(largefile[=<bool>])))
    On 32 bit systems, allows a file larger than 2^31 bytes.
-label(OPTION_O_NOATIME)dit(bf(tt(noatime)))
+label(OPTION_O_NOATIME)dit(bf(tt(noatime[=<bool>])))
    Sets the O_NOATIME options, so reads do not change the access timestamp.
-label(OPTION_NOCTTY)dit(bf(tt(noctty=<bool>)))
+label(OPTION_NOCTTY)dit(bf(tt(noctty[=<bool>])))
    Does not make this file the controlling terminal.
-label(OPTION_NOFOLLOW)dit(bf(tt(nofollow=<bool>)))
+label(OPTION_NOFOLLOW)dit(bf(tt(nofollow[=<bool>])))
    Does not follow symbolic links.
-label(OPTION_NSHARE)dit(bf(tt(nshare=<bool>)))
+label(OPTION_NSHARE)dit(bf(tt(nshare[=<bool>])))
    Does not allow sharing this file with other processes.
-label(OPTION_RSHARE)dit(bf(tt(rshare=<bool>)))
+label(OPTION_RSHARE)dit(bf(tt(rshare[=<bool>])))
    Does not allow other processes to open this file for writing.
-label(OPTION_RSYNC)dit(bf(tt(rsync=<bool>)))
+label(OPTION_RSYNC)dit(bf(tt(rsync[=<bool>])))
    Blocks code(write()) until metainfo is physically written to media.
-label(OPTION_SYNC)dit(bf(tt(sync=<bool>)))
+label(OPTION_SYNC)dit(bf(tt(sync[=<bool>])))
    Blocks code(write()) until data is physically written to media.
-COMMENT(label(OPTION_DEFER)dit(bf(tt(defer=<bool>)))
+COMMENT(label(OPTION_DEFER)dit(bf(tt(defer[=<bool>])))
    Temporarily stores write data in paging space.)
-COMMENT(label(OPTION_DELAY)dit(bf(tt(delay=<bool>)))
+COMMENT(label(OPTION_DELAY)dit(bf(tt(delay[=<bool>])))
    Blocks code(open()) until share conditions are fulfilled.)
-COMMENT(label(OPTION_DIRECT)dit(bf(tt(direct=<bool>))))	
-COMMENT(label(OPTION_DIRECTORY)dit(bf(tt(directory=<bool>)))
+COMMENT(label(OPTION_DIRECT)dit(bf(tt(direct[=<bool>]))))
+COMMENT(label(OPTION_DIRECTORY)dit(bf(tt(directory[=<bool>])))
    Fails if file is not a directory. Not useful with socat().)
-label(OPTION_RDONLY)dit(bf(tt(rdonly=<bool>)))
+label(OPTION_RDONLY)dit(bf(tt(rdonly[=<bool>])))
    Opens the file for reading only.
-COMMENT(label(OPTION_RDWR)dit(bf(tt(rdwr=<bool>)))
+COMMENT(label(OPTION_RDWR)dit(bf(tt(rdwr[=<bool>])))
    Opens the file for reading and writing.)
-label(OPTION_WRONLY)dit(bf(tt(wronly=<bool>)))
+label(OPTION_WRONLY)dit(bf(tt(wronly[=<bool>])))
    Opens the file for writing only.
-label(OPTION_O_TRUNC)dit(bf(tt(trunc)))
+label(OPTION_O_TRUNC)dit(bf(tt(trunc[=<bool>])))
    Truncates the file to size 0 during opening it.
 enddit()
 
@@ -1665,22 +2114,60 @@ label(OPTION_FTRUNCATE)dit(bf(tt(ftruncate=<offset>)))
    link(off64_t)(TYPE_OFF64)]. Please note that a missing value defaults to 1,
    not 0.
 
-label(OPTION_EXT2_SECRM_FL)dit(bf(tt(secrm=<bool>)))
-label(OPTION_EXT2_UNRM)dit(bf(tt(unrm=<bool>)))
-label(OPTION_EXT2_COMPR)dit(bf(tt(compr=<bool>)))
-label(OPTION_EXT2_SYNC)dit(bf(tt(ext2-sync=<bool>)))
-label(OPTION_EXT2_IMMUTABLE)dit(bf(tt(immutable=<bool>)))
-label(OPTION_EXT2_APPEND)dit(bf(tt(ext2-append=<bool>)))
-label(OPTION_EXT2_NODUMP)dit(bf(tt(nodump=<bool>)))
-label(OPTION_EXT2_NOATIME)dit(bf(tt(ext2-noatime=<bool>)))
-label(OPTION_EXT2_JOURNAL_DATA)dit(bf(tt(journal-data=<bool>)))
-label(OPTION_EXT2_NOTAIL)dit(bf(tt(notail=<bool>)))
-label(OPTION_EXT2_DIRSYNC)dit(bf(tt(dirsync=<bool>)))
+label(OPTION_FS_SECRM_FL)dit(bf(tt(secrm[=<bool>])))
+label(OPTION_FS_UNRM)dit(bf(tt(unrm[=<bool>])))
+label(OPTION_FS_COMPR)dit(bf(tt(compr[=<bool>])))
+label(OPTION_FS_SYNC)dit(bf(tt(fs-sync[=<bool>])))
+label(OPTION_FS_IMMUTABLE)dit(bf(tt(immutable[=<bool>])))
+label(OPTION_FS_APPEND)dit(bf(tt(fs-append[=<bool>])))
+label(OPTION_FS_NODUMP)dit(bf(tt(nodump[=<bool>])))
+label(OPTION_FS_NOATIME)dit(bf(tt(fs-noatime[=<bool>])))
+label(OPTION_FS_JOURNAL_DATA)dit(bf(tt(journal-data[=<bool>])))
+label(OPTION_FS_NOTAIL)dit(bf(tt(notail[=<bool>])))
+label(OPTION_FS_DIRSYNC)dit(bf(tt(dirsync[=<bool>])))
    These options change non standard file attributes on operating systems and
-   file systems that support these features, like Linux with ext2fs,
-   ext3fs, or reiserfs. See man 1 chattr for information on these options.
-   Please note that there might be a race condition between creating the file
-   and applying these options.
+   file systems that support these features, like Linux with ext2fs and
+   successors, xfs, or reiserfs. See man 1 chattr for information on these
+   options. Please note that there might be a race condition between creating
+   the file and applying these options.
+enddit()
+
+startdit()enddit()nl()
+
+
+label(GROUP_PIPE)em(bf(PIPE options))
+
+These options may be applied to pipes (fifos).
+
+startdit()
+label(OPTION_F_SETPIPE_SZ)dit(bf(tt(f-setpipe-sz=<int>)))
+dit(bf(tt(setpipe=<int>)))
+   Set the number of bytes a pipe can buffer. Where more bytes are written the
+   writing process might block. When more bytes are written in a single
+   tt(write()) the writing process blocks and might never recover.
+enddit()
+
+startdit()enddit()nl()
+
+
+label(GROUP_ADDRS)em(bf(General address options))
+
+These options may be applied to all address types. They change some process
+properties that are restored after opening the address.
+
+startdit()
+label(OPTION_CHDIR)dit(bf(tt(chdir=<filename>))) dit(bf(tt(cd=<filename>)))
+   Changes the working directory. After opening the address the master process
+   changes back to the original working directory. Sub processes inherit the
+   temporary setting.
+label(OPTION_UMASK)dit(bf(tt(umask=<mode>)))
+   Sets the umask of the process to <mode> [link(mode_t)(TYPE_MODE_T)] before
+   opening the address. Useful when file system entries are created or a shell
+   or program is invoked. Usually the value is specified as octal number with
+   leading '0'.nl()
+   The processes tt(umask) value is inherited by child processes.nl()
+   Note: umask is an inverted value: creating a file with umask=0026 results in
+   permissions 0640.
 enddit()
 
 startdit()enddit()nl()
@@ -1691,8 +2178,8 @@ label(GROUP_PROCESS)em(bf(PROCESS option group))
 Options of this group change the process properties instead of just affecting
 one data channel.
 For EXEC and SYSTEM addresses and for LISTEN and CONNECT type addresses with
-option FORK, 
-these options apply to the child processes instead of the main socat process.
+option link(fork)(OPTION_FORK),
+these options apply to the child processes instead of the main socat() process.
 startdit()
 label(OPTION_CHROOT)dit(bf(tt(chroot=<directory>)))
    Performs a code(chroot()) operation to link(<directory>)(TYPE_DIRECTORY)
@@ -1705,7 +2192,7 @@ label(OPTION_SETGID)dit(bf(tt(setgid=<group>)))
    processing the address. This call might require root privilege. Please note
    that this option does not drop other group related privileges.
 label(OPTION_SETGID_EARLY)dit(bf(tt(setgid-early=<group>)))
-   Like link(setgit)(OPTION_SETGID) but is performed before opening the address.
+   Like link(setgid)(OPTION_SETGID) but is performed before opening the address.
 label(OPTION_SETUID)dit(bf(tt(setuid=<user>)))
    Changes the link(<user>)(TYPE_USER) (owner) of the process after processing
    the address. This call might require root privilege. Please note that this
@@ -1731,6 +2218,12 @@ label(OPTION_SETPGID)dit(bf(tt(setpgid=<pid_t>)))
    process group. 
 label(OPTION_SETSID)dit(bf(tt(setsid)))
    Makes the process the leader of a new session (link(example)(EXAMPLE_OPTION_SETSID)).
+label(OPTION_NETNS)dit(bf(tt(netns=<net-namespace-name>)))
+   Before opening the address it tries to switch to the named network namespace.
+   After opening the address it switches back to the previous namespace
+   (link(example with TCP forwarder)(EXAMPLE_OPTION_NETNS),
+   link(example with virtual network connection)(EXAMPLE_TUN_NETNS)).nl()
+   Only on Linux; this option requires root and is experimental.nl()
 enddit()
 
 startdit()enddit()nl()
@@ -1752,7 +2245,7 @@ label(OPTION_NOECHO)dit(bf(tt(noecho=<pattern>)))
    Specifies a regular pattern for a prompt that prevents the following input
    line from being displayed on the screen and from being added to the history.
    The prompt is defined as the text that was output to the readline address 
-   after the lastest newline character and before an input character was
+   after the last newline character and before an input character was
    typed. The pattern is a regular expression, e.g.
    "^[Pp]assword:.*$" or "([Uu]ser:|[Pp]assword:)". See NOEXPAND(regex(7)) for details.
    (link(example)(EXAMPLE_OPTION_NOECHO))
@@ -1760,7 +2253,7 @@ label(OPTION_PROMPT)dit(bf(tt(prompt=<string>)))
    Passes the string as prompt to the readline function. readline prints this
    prompt when stepping through the history. If this string matches a constant
    prompt issued by an interactive program on the other socat address,
-   consistent look and feel can be archieved.
+   consistent look and feel can be achieved.
 enddit()
 
 startdit()enddit()nl()
@@ -1810,7 +2303,8 @@ label(OPTION_BIND)dit(bf(tt(bind=<sockname>)))
    Binds the socket to the given socket address using the code(bind()) system
    call. The form of <sockname> is socket domain dependent:
    IP4 and IP6 allow the form [hostname|hostaddress][:(service|port)] (link(example)(EXAMPLE_OPTION_BIND_TCP4)),
-   unixdomain() sockets require link(<filename>)(TYPE_FILENAME).
+   VSOCK allows the form [cid][:(port)].nl()
+   See also: link(unix-bind-tempname)(OPTION_UNIX_BIND_TEMPNAME)
 label(OPTION_CONNECT_TIMEOUT)dit(bf(tt(connect-timeout=<seconds>)))
    Abort the connection attempt after <seconds> [link(timeval)(TYPE_TIMEVAL)]
    with error status.
@@ -1847,12 +2341,25 @@ label(OPTION_RCVBUF_LATE)dit(bf(tt(rcvbuf-late=<bytes>)))
    connected to <bytes> [link(int)(TYPE_INT)]. 
    With TCP sockets, this value corresponds to the socket's 
    maximal window size. 
+label(OPTION_SO_RCVTIMOE)dit(bf(tt(so-rcvtimeo=<time>, rcvtimeo=<time>)))
+   Specifies the time [link(int)(TYPE_TIMEVAL)] until code(recv()), code(read())
+   etc. functions timeout when no data is received. Note that in the transfer
+   phase socat() only calls these functions when code(select()) has reported
+   that data is available. However this option is useful with DTLS addresses to
+   timeout during connection negotiation.
+label(OPTION_SO_SNDTIMOE)dit(bf(tt(so-sndtimeo=<time>, sndtimeo=<time>)))
+   Like link(so-rcvtimeo)(OPTION_SO_RCVTIMOE), but for code(send). Not usecase
+   known.
 label(OPTION_RCVLOWAT)dit(bf(tt(rcvlowat=<bytes>)))
    Specifies the minimum number of received bytes [link(int)(TYPE_INT)] until
    the socket layer will pass the buffered data to socat(). 
-label(OPTION_REUSEADDR)dit(bf(tt(reuseaddr)))
+label(OPTION_SO_REUSEADDR)dit(bf(tt(reuseaddr[=[0|1]])))
    Allows other sockets to bind to an address even if parts of it (e.g. the
-   local port) are already in use by socat() (link(example)(EXAMPLE_OPTION_REUSEADDR)). 
+   local port) are already in use by socat().nl()
+   With version 1.8.0, this socket option is set automatically for TCP LISTEN
+   addresses. If you prefer the system default (no related
+   tt(setsockopt(...SO_REUSEADDR...)) call at all), use form tt(reuseaddr=).nl()
+   (link(example)(EXAMPLE_OPTION_SO_REUSEADDR)).
 label(OPTION_SNDBUF)dit(bf(tt(sndbuf=<bytes>)))
    Sets the size of the send buffer after the code(socket()) call to
    <bytes> [link(int)(TYPE_INT)].
@@ -1862,21 +2369,26 @@ label(OPTION_SNDBUF_LATE)dit(bf(tt(sndbuf-late=<bytes>)))
 label(OPTION_SNDLOWAT)dit(bf(tt(sndlowat=<bytes>)))
    Specifies the minimum number of bytes in the send buffer until the socket
    layer will send the data to <bytes> [link(int)(TYPE_INT)].
-label(OPTION_PROTOCOL_FAMILY)dit(bf(tt(pf=<string>)))
-   Forces the use of the specified IP version or protocol. <string> can be
-   something like "ip4" or "ip6". The resulting value is
-   used as first argument to the code(socket()) or code(socketpair()) calls.
+label(OPTION_PROTOCOL_FAMILY)dit(bf(tt(protocol-family=<string>)), bf(tt(pf=<string>)))
+   pf means protocol family, sometimes called communication domain or address
+   family.
+   It forces the use of the specified IP version or protocol. <string> can be
+   a number or something like "ip4" (meaning 2) or "ip6" (meaning 10).
+   The resulting value is used as first argument to the code(socket()) or
+   code(socketpair()) calls, and in the field code(ai_family) in the
+   code(getaddrinfo()) hints.
    This option affects address resolution and the required syntax of bind and
    range options.
-label(OPTION_SO_TYPE)dit(bf(tt(type=<type>)))
+label(OPTION_SO_TYPE)dit(bf(tt(socktype=<type>)))
    Sets the type of the socket, specified as second argument to the
    code(socket()) or code(socketpair()) calls, to <type>
    [link(int)(TYPE_INT)]. Address resolution is not affected by this option.
-   Under Linux, 1 means stream oriented socket, 2 means datagram socket, and 3
-   means raw socket.
-label(OPTION_SO_PROTOTYPE)dit(bf(tt(prototype)))
+   Under Linux, 1 means stream oriented socket, 2 means datagram socket, 3
+   means raw socket, and 5 seqpacket (stream keeping packet boundaries).
+   Datagrams are useful when you want to keep packet boundaries.
+label(OPTION_SO_PROTOCOL)dit(bf(tt(protocol)))
    Sets the protocol of the socket, specified as third argument to the
-   code(socket()) or code(socketpair()) calls, to <prototype>
+   code(socket()) or code(socketpair()) calls, to <protocol>
    [link(int)(TYPE_INT)]. Address resolution is not affected by this option.
    6 means TCP, 17 means UDP.
 COMMENT(label(OPTION_USELOOPBACK)dit(bf(tt(useloopback)))
@@ -1916,30 +2428,38 @@ COMMENT(label(OPTION_SECURITYENCRYPTIONNETWORK)dit(bf(tt(securityencryptionnetwo
 COMMENT(label(OPTION_SECURITYENCRYPTIONTRANSPORT)dit(bf(tt(securityencryptiontransport)))
    Set the code(SO_SECURITY_ENCRYPTION_TRANSPORT) socket option.)
 COMMENT(label(OPTION_SIOCSPGRP)dit(bf(tt(siocspgrp=<pid_t>)))
-   Set the SIOCSPGRP with code(ioclt()) to enable SIGIO.)
+   Set the SIOCSPGRP with code(ioctl()) to enable SIGIO.)
 COMMENT(label(OPTION_USEIFBUFS)dit(bf(tt(useifbufs)))
    Set the code(SO_USE_IFBUFS) socket option.)
 label(OPTION_SO_TIMESTAMP)dit(bf(tt(so-timestamp)))
    Sets the SO_TIMESTAMP socket option. This enables receiving and logging of
    timestamp ancillary messages.
-label(OPTION_SETSOCKOPT_INT)dit(bf(tt(setsockopt-int=<level>:<optname>:<optval>)))
+label(OPTION_SETSOCKOPT)dit(bf(tt(setsockopt=<level>:<optname>:<optval>)))
    Invokes tt(setsockopt()) for the socket with the given parameters. tt(level)
    [link(int)(TYPE_INT)] is used as second argument to tt(setsockopt()) and
    specifies the layer, e.g. SOL_TCP for TCP (6 on Linux), or SOL_SOCKET for
    the socket layer (1 on Linux). tt(optname) [link(int)(TYPE_INT)] is the
    third argument to tt(setsockopt()) and tells which socket option is to be
    set. For the actual numbers you might have to look up the appropriate include
-   files of your system. The 4th tt(setsockopt()) parameter, tt(value)
-   [link(int)(TYPE_INT)], is passed to the function per pointer, and for the
-   length parameter NOEXPAND(sizeof(int)) is taken implicitely.
-label(OPTION_SETSOCKOPT_BIN)dit(bf(tt(setsockopt-bin=<level>:<optname>:<optval>)))
-   Like tt(setsockopt-int), but <optval> must be provided in
-   link(dalan)(TYPE_DATA) format and specifies an arbitrary sequence of bytes;
-   the length parameter is automatically derived from the data.
+   files of your system. For the 4th and 5th tt(setsockopt()) parameters,
+   tt(value) [link(dalan)(TYPE_DATA)] specifies an arbitrary sequence of bytes
+   that are passed to the function per pointer, with the automatically derived
+   length parameter.
+label(OPTION_SETSOCKOPT_INT)dit(bf(tt(setsockopt-int=<level>:<optname>:<optval>)))
+   Like tt(setsockopt), but <optval> is a pointer to int [link(int)(TYPE_INT)]
+label(OPTION_SETSOCKOPT_LISTEN)dit(bf(tt(setsockopt-listen=<level>:<optname>:<optval>)))
+   Like tt(setsockopt), but for listen type addresses it is applied to the
+   listening socket instead of the connected socket.
 label(OPTION_SETSOCKOPT_STRING)dit(bf(tt(setsockopt-string=<level>:<optname>:<optval>)))
-   Like tt(setsockopt-int), but <optval> must be a link(string)(TYPE_STRING).
+   Like tt(setsockopt), but <optval> is a link(string)(TYPE_STRING).
    This string is passed to the function with trailing null character, and the
    length parameter is automatically derived from the data.
+label(OPTION_SETSOCKOPT_SOCKET)dit(bf(tt(setsockopt-socket=<level>:<optname>:<optval>)))
+   Like tt(setsockopt), but is applied to the socket before other operations
+   (code(bind()), code(connect()), code(accept()), ...)
+label(OPTION_SETSOCKOPT_CONNECTED)dit(bf(tt(setsockopt-connected=<level>:<optname>:<optval>)))
+   Like tt(setsockopt), but is applied only when the socket has been connected
+   by a code(connect()) or code(listen()) call.
 enddit()
 
 startdit()enddit()nl()
@@ -1949,7 +2469,16 @@ label(GROUP_SOCK_UNIX)em(bf(UNIX option group))
 
 These options apply to UNIX domain based addresses.
 startdit()
-label(OPTION_UNIX_TIGHTSOCKLEN)dit(bf(tt(unix-tightsocklen=[0|1])))
+label(OPTION_UNIX_BIND_TEMPNAME)dit(bf(tt(bind-tempname[=/tmp/pre-XXXXXX],
+   unix-bind-tempname[=/tmp/pre-XXXXXX])))
+   Binds to a random path or random address (on abstract namespace sockets).
+   This is useful with datagram client addresses (tt(SENDTO), or tt(CLIENT))
+   that are opened in child processes forked off from a common
+   parent process where the child processes cannot have different bind options.
+   In the path code(X)'s get replaced with a random character sequence
+   similar to NOEXPAND(tempnam(3)). When no argument is given socat() takes a
+   default like code(/tmp/fileXXXXXX).nl()
+label(OPTION_UNIX_TIGHTSOCKLEN)dit(bf(tt(unix-tightsocklen[=(0|1)])))
    On socket operations, pass a socket address length that does not include the
    whole code(struct sockaddr_un) record but (besides other components) only
    the relevant part of the filename or abstract string. Default is 1.
@@ -1982,13 +2511,11 @@ COMMENT(   x00 end of option list
    x07 record route
    x0804 stream ID
    x44 internet timestamp)
-label(OPTION_MTUDISCOVER)dit(bf(tt(mtudiscover=<0|1|2>)))
-   Takes 0, 1, 2 to never, want, or always use path MTU discover on this
+label(OPTION_IP_MTU_DISCOVER)dit(bf(tt(ip-mtu-discover=<0|1|2>, mtudiscover=<0|1|2>)))
+   Takes 0, 1, 2 to never, want, or always use path MTU discover on the IPv4
    socket. 
 COMMENT(label(OPTION_HRDINCL)dit(bf(tt(ip-hdrincl)))
    Tell the raw socket that the application data includes the IP header.)
-COMMENT(label(OPTION_IP_MULTICAST_LOOP)dit(bf(tt(ip-multicastloop)))
-   Allow looping back outgoing multicast to the local interface.)
 COMMENT(label(OPTION_IP_MULTICAST_TTL)dit(bf(tt(ip-multicastttl)))
    Set the TTL for outgoing multicast packets.)
 label(OPTION_IP_PKTINFO)dit(bf(tt(ip-pktinfo)))
@@ -2026,23 +2553,93 @@ dit(bf(tt(ip-add-membership=<multicast-address:interface-name>)))
 dit(bf(tt(ip-add-membership=<multicast-address:interface-index>)))
 dit(bf(tt(ip-add-membership=<multicast-address:interface-address:interface-name>)))
 dit(bf(tt(ip-add-membership=<multicast-address:interface-address:interface-index>)))
-   Makes the socket member of the specified multicast group. This is currently
-   only implemented for IPv4. The option takes the IP address of the multicast
-   group and info about the desired network interface. The most common syntax
-   is the first one, while the others are only available on systems that
-   provide tt(struct mreqn) (Linux).nl()
+   Makes the socket member of the specified multicast group. This only works
+   for IPv4, see link(ipv6-join-group)(OPTION_IPV6_JOIN_GROUP) for the IPv6
+   variant. The option takes the IP address of the multicast group and info
+   about the desired network interface. The most common syntax is the first
+   one, while the others are only available on systems that provide
+   tt(struct mreqn) (Linux).nl()
    The indices of active network interfaces can be shown using the utility
    procan().
+label(OPTION_IP_ADD_SOURCE_MEMBERSHIP)
+dit(bf(tt(ip-add-source-membership=<multicast-address:interface-address:source-address>)))
+   Makes the socket member of the specified multicast group for the
+   specified source, i.e. only multicast traffic from this address is to be
+   delivered. This only works for IPv4, see
+   link(ipv6-join-source-group)(OPTION_IPV6_JOIN_SOURCE_GROUP) for the IPv6
+   variant. The option takes the IP address of the multicast group, the IP
+   address of the desired network interface and the source IP address of the
+   multicast traffic.
+label(OPTION_IPV6_JOIN_GROUP)
+dit(bf(tt(ipv6-join-group=<multicast-address:interface-name>)))
+dit(bf(tt(ipv6-join-group=<multicast-address:interface-index>)))
+   Makes the socket member of the specified multicast group. This only works
+   for IPv6, see link(ip-add-membership)(OPTION_IP_ADD_MEMBERSHIP) for the
+   IPv4 variant. The option takes the IP address of the multicast
+   group and info about the desired network interface.
+   The indices of active network interfaces can be shown using the utility
+   procan().
+label(OPTION_IPV6_JOIN_SOURCE_GROUP)
+dit(bf(tt(ipv6-join-source-group=<multicast-address:interface-name:source-address>)))
+dit(bf(tt(ipv6-join-source-group=<multicast-address:interface-index:source-address>)))
+   Makes the socket member of the specified multicast group for the
+   specified source, i.e. only multicast traffic from this address is to be
+   delivered. This only works for IPv6, see
+   link(ip-add-source-membership)(OPTION_IP_ADD_SOURCE_MEMBERSHIP) for the
+   IPv4 variant. The option takes the IP address of the multicast group,
+   info about the desired network interface and the source IP address of the
+   multicast traffic. The indices of active network interfaces can be shown
+   using the utility procan().nl()
 label(OPTION_IP_MULTICAST_IF)
 dit(bf(tt(ip-multicast-if=<hostname>)))
    Specifies hostname or address of the network interface to be used for
    multicast traffic.
 label(OPTION_IP_MULTICAST_LOOP)
-dit(bf(tt(ip-multicast-loop=<bool>)))
-   Specifies if outgoing multicast traffic should loop back to the interface.
+dit(bf(tt(ip-multicast-loop[=<bool>], mcloop[=<bool>])))
+   Specifies if outgoing multicast traffic should also loop back to the interface.
 label(OPTION_IP_MULTICAST_TTL)
 dit(bf(tt(ip-multicast-ttl=<byte>)))
    Sets the TTL used for outgoing multicast traffic. Default is 1.
+label(OPTOIN_IP_TRANSPARENT)
+dit(bf(tt(ip-transparent)))
+   Sets the IP_TRANSPARENT socket option.
+   This option might require root privilege.
+enddit()
+
+startdit()enddit()nl()
+
+label(OPTIONS_RESOLVER)em(bf(Resolver options))
+
+These options temporarily change the behaviour of hostname resolution. The
+options of form code(ai-*) affect behaviour of the code(getaddrinfo()) function that
+includes code(/etc/hosts) and NIS based lookups.
+
+The addresses of form code(res-*) only affect DNS lookups, and only when the
+result is not cached in code(nscd). These options might not work on all
+operating systems or libc implementations.
+
+startdit()
+label(OPTION_AI_ADDRCONFIG)
+dit(bf(tt(ai-addrconfig[=0|1]))) dit(bf(tt(addrconfig[=0|1])))
+   Sets or unsets the AI_ADDRCONFIG flag to prevent name resolution to address
+   families that are not available on the computer (e.g. IPv6). Default value
+   is 1 in case the resolver does not get an address family hint from Socat
+   address or defaults.
+label(OPTION_AI_PASSIVE)
+dit(bf(tt(ai-passive[=0|1]))) dit(bf(tt(passive[=0|1])))
+   Sets of unsets the AI_PASSIVE flag for code(getaddrinfo()) calls.
+   Default is 1 for LISTEN, RECV, and RECVFROM type addresses, and with
+   link(bind)(OPTION_BIND) option. 
+label(OPTION_AI_V4MAPPED)
+dit(bf(tt(ai-v4mapped[=0|1]))) dit(bf(tt(v4mapped[=0|1])))
+   Sets or unsets the AI_V4MAPPED flag for code(getaddrinfo()). With socat()
+   addresses requiring IPv6 addresses, this resolves IPv4 addresses to the
+   appropriate IPv6 address [::ffff:*:*]. For IPv6 socat() addresses, the
+   default is 1.
+label(OPTION_AI_ALL)
+dit(bf(tt(ai-all[=0|1])))
+   Sets or unsets the AI_ALL flag for code(getaddrinfo()).
+
 label(OPTION_RES_DEBUG)dit(bf(tt(res-debug)))
 label(OPTION_RES_AAONLY)dit(bf(tt(res-aaonly)))
 label(OPTION_RES_USEVC)dit(bf(tt(res-usevc)))
@@ -2053,10 +2650,25 @@ label(OPTION_RES_DEFNAMES)dit(bf(tt(res-defnames)))
 label(OPTION_RES_STAYOPEN)dit(bf(tt(res-stayopen)))
 label(OPTION_RES_DNSRCH)dit(bf(tt(res-dnsrch)))
    These options set the corresponding resolver (name resolution) option flags.
-   Append "=0" to clear a default option. See man NOEXPAND(resolver(5)) for more
-   information on these options. Note: these options are valid only for the
-   address they are applied to.
-   
+   Append "=0" to clear a default option. See man NOEXPAND(resolver(5)) for
+   more information on these options. Socat() restores the old values after
+   finishing the open phase of the address, so these options are valid just for
+   the address they are applied to.nl()
+   Please note that these flags only affect DNS resolution, but not hosts or
+   NIS based name resolution, and they have no effect when (g)libc retrieves
+   the results from code(nscd).
+label(OPTION_RES_RETRANS)dit(bf(tt(res-retrans=<int>)))
+   Sets the retransmission time interval of the DNS resolver (based on an
+   undocumented feature).
+label(OPTION_RES_RETRY)dit(bf(tt(res-retry=<int>)))
+   Sets the number of retransmits of the DNS resolver (based on an undocumented
+   feature).
+label(OPTION_RES_NSADDR)dit(bf(tt(res-nsaddr=<ipaddr>[:<port>])))
+   Tries to overwrite nameserver settings loaded from /etc/resolv.conf by
+   writing the given IPv4 address into the undocumented
+   code(_res:nsaddr_list[0]) field.
+   code(/etc/hosts) is still checked by resolver. Please note that glibc's
+   code(nscd) is always queried first when it is running!
 enddit()
 
 startdit()enddit()nl()
@@ -2068,7 +2680,7 @@ These options can only be used on IPv6 based sockets. See link(IP
 options)(GROUP_IP) for options that can be applied to both IPv4 and IPv6
 sockets.
 startdit()
-label(OPTION_IPV6_V6ONLY)dit(bf(tt(ipv6only=<bool>)))
+label(OPTION_IPV6_V6ONLY)dit(bf(tt(ipv6only[=<bool>])))
    Sets the IPV6_V6ONLY socket option. If 0, the TCP stack will also accept
    connections using IPv4 protocol on the same port. The default is system
    dependent.
@@ -2096,6 +2708,12 @@ label(OPTION_IPV6_TCLASS)dit(bf(tt(ipv6-tclass)))
 label(OPTION_IPV6_RECVTCLASS)dit(bf(tt(ipv6-recvtclass)))
    Sets the IPV6_RECVTCLASS socket option. This enables receiving and logging
    of ancillary messages containing the transfer class.
+label(OPTION_IPV6_MULTICAST_LOOP)
+dit(bf(tt(ipv6-multicast-loop[=<bool>], mcloop6[=<bool>])))
+   Specifies if outgoing multicast traffic should also loop back to the interface.
+label(OPTION_IPV6_MTU_DISCOVER)dit(bf(tt(ipv6-mtu-discover=<0|1|2>, mtudiscover6=<0|1|2>)))
+   Takes 0, 1, 2 to never, want, or always use path MTU discover on the IPv6
+   socket.
 enddit()
 
 startdit()enddit()nl()
@@ -2105,7 +2723,7 @@ label(GROUP_TCP)em(bf(TCP option group))
 
 These options may be applied to TCP sockets. They work by invoking code(setsockopt()) with the appropriate parameters.
 startdit()
-label(OPTION_CORK)dit(bf(tt(cork)))
+label(OPTION_TCP_CORK)dit(bf(tt(cork)))
    Doesn't send packets smaller than MSS (maximal segment size).
 label(OPTION_DEFER-ACCEPT)dit(bf(tt(defer-accept)))
    While listening, accepts connections only when data from the peer arrived.
@@ -2129,7 +2747,7 @@ label(OPTION_MSS)dit(bf(tt(mss=<bytes>)))
 label(OPTION_MSS_LATE)dit(bf(tt(mss-late=<bytes>)))
    Sets the MSS of the socket after connection has been established to <bytes>
    [link(int)(TYPE_INT)].
-label(OPTION_NODELAY)dit(bf(tt(nodelay)))
+label(OPTION_TCP_NODELAY)dit(bf(tt(nodelay)))
    Turns off the Nagle algorithm for measuring the RTT (round trip time).
 label(OPTION_RFC1323)dit(bf(tt(rfc1323)))
    Enables RFC1323 TCP options: TCP window scale, round-trip time measurement
@@ -2174,6 +2792,35 @@ enddit()
 startdit()enddit()nl()
 
 
+label(GROUP_UDP)em(bf(UDP option group))
+
+This option may be applied to UDP datagram sockets.
+
+startdit()
+label(OPTION_UDP_IGNORE_PEERPORT)dit(bf(tt(udp-ignore-peerport>)))
+   Address UDP-DATAGRAM expects incoming responses to come from the port
+   specified in its second parameter. With this option, it accepts packets
+   coming from any port.
+enddit()
+
+startdit()enddit()nl()
+
+
+label(GROUP_UDPLITE)em(bf(UDPLITE option group))
+
+These options may be applied to UDPLITE addresses:
+startdit()
+label(OPTION_UDPLITE_SEND_CSCOV)dit(bf(tt(udplite-send-cscov)))
+   Sets the number of bytes for which the checksum is calculated and sent
+   ("checksum coverage").
+label(OPTION_UDPLITE_RECV_CSCOV)dit(bf(tt(udplite-recv-cscov)))
+   Sets the number of bytes for which the checksum is checked ("checksum
+   coverage").
+enddit()
+
+startdit()enddit()nl()
+
+
 label(GROUP_SCTP)em(bf(SCTP option group))
 
 These options may be applied to SCTP stream sockets.
@@ -2188,18 +2835,34 @@ enddit()
 startdit()enddit()nl()
 
 
-em(bf(UDP, TCP, and SCTP option groups))
+label(GROUP_DCCP)em(bf(DCCP option group))
+
+These options may be applied to DCCP sockets.
+startdit()
+label(OPTION_DCCP_SET_CCID)dit(bf(tt(dccp-set-ccid=<int>)))
+dit(bf(tt(ccid=<int>)))
+   Selects the desired congestion control mechanism (CCID).
+enddit()
+
+startdit()enddit()nl()
+
+
+label(GROUP_IPAPP)em(bf(UDP, TCP, SCTP, DCCP, and UDPLITE option group))
 
 Here we find options that are related to the network port mechanism and thus
-can be used with UDP, TCP, and SCTP client and server addresses.
+can be used with UDP, TCP, SCTP, DCCP, and UDP-Lite client and server addresses.
+
 startdit()
 label(OPTION_SOURCEPORT)dit(bf(tt(sourceport=<port>)))
-   For outgoing (client) TCP and UDP connections, it sets the source
+   For outgoing (client) connections, it sets the source
    link(<port>)(TYPE_PORT) using an extra code(bind()) call.
    With TCP or UDP listen addresses, socat immediately shuts down the
-   connection if the client does not use this sourceport (link(example)(EXAMPLE_OPTION_SOURCEPORT)).
+   connection if the client does not use this sourceport. UDP-RECV,
+   UDP-RECVFROM, UDP-SENDTO, and UDP-DATAGRAM addresses ignore the packet when
+   it does not match.
+   (link(example)(EXAMPLE_OPTION_SOURCEPORT)).
 label(OPTION_LOWPORT)dit(bf(tt(lowport)))
-   Outgoing (client) TCP and UDP connections with this option use
+   Outgoing (client) connections with this option use
    an unused random source port between 640 and 1023 incl. On UNIX class operating
    systems, this requires root privilege, and thus indicates that the
    client process is authorized by local root.
@@ -2221,6 +2884,9 @@ label(OPTION_SOCKSPORT)dit(bf(tt(socksport=<tcp service>)))
 label(OPTION_SOCKSUSER)dit(bf(tt(socksuser=<user>)))
    Sends the <user> [link(string)(TYPE_STRING)] in the username field to the
    socks server. Default is the actual user name ($LOGNAME or $USER) (link(example)(EXAMPLE_OPTION_SOCKSUSER)).
+label(OPTION_SOCKSPASS)dit(bf(tt(sockspass=<string>)))
+   Sends the given password [link(string)(TYPE_STRING)] on username,password
+   authentication to the socks5 server.
 enddit()
 
 startdit()enddit()nl()
@@ -2232,21 +2898,29 @@ Options that can be provided with HTTP type addresses. The only HTTP address
 currently implemented is link(proxy-connect)(ADDRESS_PROXY_CONNECT).
 
 startdit()
+label(OPTION_HTTP_VERSION)dit(bf(tt(http-version=<string>)))
+   Changes the default "1.0" that is sent to the server in the initial HTTP
+   request. Currently it has not other effect, in particular it does not
+   provide any means to send a Host header.
 label(OPTION_PROXYPORT)dit(bf(tt(proxyport=<TCP service>)))
    Overrides the default HTTP proxy port 8080 with
    link(<TCP service>)(TYPE_TCP_SERVICE).
 label(OPTION_IGNORECR)dit(bf(tt(ignorecr)))
    The HTTP protocol requires the use of CR+NL as line terminator. When a proxy
    server violates this standard, socat might not understand its answer. 
-   This option directs socat to interprete NL as line terminator and
+   This option directs socat to interpret NL as line terminator and
    to ignore CR in the answer. Nevertheless, socat sends CR+NL to the proxy.
-label(OPTION_PROXY_AUTHORIZATION)dit(bf(tt(proxyauth=<username>:<password>)))
+label(OPTION_PROXY_AUTHORIZATION)dit(bf(tt(proxy-authorization=<username>:<password>)))
    Provide "basic" authentication to the proxy server. The argument to the
-   option is used with a "Proxy-Authorization: Base" header in base64 encoded
+   option is used with a "Proxy-Authorization: Basic" header in base64 encoded
    form.nl() 
    Note: username and password are visible for every user on the local machine
    in the process list; username and password are transferred to the proxy
    server unencrypted (base64 encoded) and might be sniffed.
+label(OPTION_PROXY_AUTHORIZATION_FILE)dit(bf(tt(proxy-authorization-file=<filename>)))
+   Like option link(proxy-authorization)(OPTION_PROXY_AUTHORIZATION), but the
+   credentials are read from the file and therefore not visible in the process
+   list.nl() 
 label(OPTION_PROXY_RESOLVE)dit(bf(tt(resolve)))
    Per default, socat sends to the proxy a CONNECT request containing the
    target hostname. With this option, socat resolves the hostname locally and
@@ -2266,8 +2940,8 @@ startdit()
 label(OPTION_RANGE)dit(bf(tt(range=<address-range>)))
    After accepting a connection, tests if the peer is within em(range). For
    IPv4 addresses, address-range takes the form address/bits, e.g.
-   10.0.0.0/8, or address:mask, e.g. 10.0.0.0:255.0.0.0 (link(example)(EXAMPLE_OPTION_RANGE)); for IPv6, it is [ip6-address/bits], e.g. [::1/128].
-   If the client address does not match, socat() issues a warning and keeps
+   10.0.0.0/8, or address:mask, e.g. 10.0.0.0:255.0.0.0 (link(example)(EXAMPLE_OPTION_RANGE)); for IPv6, it is [ip6-address]/bits, e.g. [::1]/128.
+   If the client address does not match, socat() refuses the connection attempt, issues a warning, and keeps
    listening/receiving.
 label(OPTION_TCPWRAPPERS)dit(bf(tt(tcpwrap[=<name>])))
    Uses Wietse Venema's libwrap (tcpd) library to determine
@@ -2298,16 +2972,19 @@ startdit()
 label(OPTION_BACKLOG)dit(bf(tt(backlog=<count>)))
    Sets the backlog value passed with the code(listen()) system call to <count>
    [link(int)(TYPE_INT)]. Default is 5. 
-label(OPTION_MAX_CHILDREN)dit(bf(tt(max-children=<count>)))
-   Limits the number of concurrent child processes [link(int)(TYPE_INT)].
-    Default is no limit. 
+label(OPTION_ACCEPT_TIMEOUT)dit(bf(tt(accept-timeout=<seconds>)))
+   End waiting for a connection after <seconds> [link(timeval)(TYPE_TIMEVAL)]
+   with error status.
 enddit()
+
 startdit()enddit()nl()
 
 
 label(GROUP_CHILD)em(bf(CHILD option group))
 
-Options for addresses with multiple connections via child processes.
+Addresses of LISTEN and CONNECT type take the
+link(fork)(OPTION_FORK) option to handle multiple connections via child
+processes.
 startdit()
 label(OPTION_FORK)dit(bf(tt(fork)))
    After establishing a connection, handles its channel in a child process and
@@ -2317,9 +2994,21 @@ label(OPTION_FORK)dit(bf(tt(fork)))
    child:
    OPENSSL-LISTEN forks em(before) the SSL handshake, while OPENSSL-CONNECT
    forks em(afterwards).
-   RETRY and FOREVER options are not inherited by the child process.nl()
+   link(retry)(OPTION_RETRY) and link(forever)(OPTION_FOREVER) options are not
+   inherited by the child process.nl()
    On some operating systems (e.g. FreeBSD) this option does not work for
    UDP-LISTEN addresses.nl()
+label(OPTION_MAX_CHILDREN)dit(bf(tt(max-children=<count>)))
+   Limits the number of concurrent child processes [link(int)(TYPE_INT)].
+   Default is no limit.
+label(OPTION_CHILDRED_SHUTUP)dit(bf(tt(children-shutup[=1|2|..])))
+   Decreases the severity of log messages produced by child processes. For
+   example, with value 1 notices are logged as info (or dropped depending on
+   link(option -dX)(option_d)), and errors are logged as warnings but still
+   cause termination of the child process.nl()
+   This option is intended to reduce logging of high volume servers or
+   proxies.nl()
+   This option succeeds link(option cool-write)(OPTION_COOL_WRITE).
 enddit()
 
 startdit()enddit()nl()
@@ -2360,6 +3049,8 @@ label(OPTION_NOFORK)dit(bf(tt(nofork)))
    it() the first socat address cannot be OPENSSL or READLINE
    it() socat options -b, -t, -D, -l, -v, -x become useless
    it() for both addresses, options ignoreeof, cr, and crnl become useless
+   it() for both addresses, address specific end/shutdown handling (e.g.,
+   graceful socket shutdown) and related options become useless
    it() for the second address (the one with option nofork), options 
       append, metaCOMMENT(async,) cloexec, flock, user, group, mode, nonblock,
       perm-late, setlk, and setpgid cannot be applied. Some of these could be
@@ -2403,6 +3094,20 @@ enddit()
 startdit()enddit()nl()
 
 
+label(GROUP_SHELL)
+
+Options for link(address SHELL)(ADDRESS_SHELL)
+
+startdit()
+label(OPTION_SHELL)dit(bf(tt(shell=<filename>)))
+   Overwrites use the default shell with the named executable, e.g.
+   tt(/bin/dash). Also sets the tt(SHELL) environment variable.
+
+enddit()
+
+startdit()enddit()nl()
+
+
 label(GROUP_TERMIOS)em(bf(TERMIOS option group))
 
 For addresses that work on a tty (e.g., stdio, file:/dev/tty, exec:...,pty), the terminal parameters defined in the unix() termios mechanism are made available as address option parameters.
@@ -2422,9 +3127,9 @@ your implementation.nl()
 Note: On some operating systems, these options may not be
 available. Use link(ispeed)(OPTION_ISPEED) or link(ospeed)(OPTION_OSPEED)
 instead.
-label(OPTION_ECHO)dit(bf(tt(echo=<bool>)))
+label(OPTION_ECHO)dit(bf(tt(echo[=<bool>])))
    Enables or disables local echo.
-label(OPTION_ICANON)dit(bf(tt(icanon=<bool>)))
+label(OPTION_ICANON)dit(bf(tt(icanon[=<bool>])))
    Sets or clears canonical mode, enabling line buffering and some special
    characters. 
 label(OPTION_RAW)dit(bf(tt(raw)))
@@ -2433,13 +3138,13 @@ label(OPTION_TERMIOS_RAWER)dit(bf(tt(rawer)))
    Makes terminal rawer than link(raw)(OPTION_RAW) option. This option implicitly turns off echo. (link(example)(EXAMPLE_OPTION_TERMIOS_RAWER)).
 label(OPTION_TERMIOS_CFMAKERAW)dit(bf(tt(cfmakeraw)))
    Sets raw mode by invoking tt(cfmakeraw()) or by simulating this call. This option implicitly turns off echo.
-label(OPTION_IGNBRK)dit(bf(tt(ignbrk=<bool>)))
-   Ignores or interpretes the BREAK character (e.g., ^C)
-label(OPTION_BRKINT)dit(bf(tt(brkint=<bool>)))
+label(OPTION_IGNBRK)dit(bf(tt(ignbrk[=<bool>])))
+   Ignores or interprets the BREAK character (e.g., ^C)
+label(OPTION_BRKINT)dit(bf(tt(brkint[=<bool>])))
 label(OPTION_BS0)dit(bf(tt(bs0)))
 label(OPTION_BS1)dit(bf(tt(bs1)))
 label(OPTION_BSDLY)dit(bf(tt(bsdly=<0|1>)))
-label(OPTION_CLOCAL)dit(bf(tt(clocal=<bool>)))
+label(OPTION_CLOCAL)dit(bf(tt(clocal[=<bool>])))
 
 label(OPTION_CR0)label(OPTION_CR1)label(OPTION_CR2)label(OPTION_CR3)
 mancommand(\.LP)
@@ -2458,8 +3163,8 @@ htmlcommand(<dt><code><strong>cr0</strong><br>
    0 means no delay, the other values are terminal dependent.
 
 label(OPTION_CRDLY)dit(bf(tt(crdly=<0|1|2|3>)))
-label(OPTION_CREAD)dit(bf(tt(cread=<bool>)))
-label(OPTION_CRTSCTS)dit(bf(tt(crtscts=<bool>)))
+label(OPTION_CREAD)dit(bf(tt(cread[=<bool>])))
+label(OPTION_CRTSCTS)dit(bf(tt(crtscts[=<bool>])))
 
 label(OPTION_CS5)label(OPTION_CS6)label(OPTION_CS7)label(OPTION_CS8)
 mancommand(\.LP)
@@ -2477,18 +3182,18 @@ htmlcommand(<dt><code><strong>cs5</strong><br>
    Sets the character size to 5, 6, 7, or 8 bits, respectively.
 
 label(OPTION_CSIZE)dit(bf(tt(csize=<0|1|2|3>)))
-label(OPTION_CSTOPB)dit(bf(tt(cstopb=<bool>)))
+label(OPTION_CSTOPB)dit(bf(tt(cstopb[=<bool>])))
    Sets two stop bits, rather than one.
 label(OPTION_VDSUSP)dit(bf(tt(dsusp=<byte>)))
    Sets the value for the VDSUSP character that suspends the current foreground
    process and reactivates the shell (all except Linux).
-label(OPTION_ECHOCTL)dit(bf(tt(echoctl=<bool>)))
+label(OPTION_ECHOCTL)dit(bf(tt(echoctl[=<bool>])))
    Echos control characters in hat notation (e.g. ^A)
-label(OPTION_ECHOE)dit(bf(tt(echoe=<bool>)))
-label(OPTION_ECHOK)dit(bf(tt(echok=<bool>)))
-label(OPTION_ECHOKE)dit(bf(tt(echoke=<bool>)))
-label(OPTION_ECHONL)dit(bf(tt(echonl=<bool>)))
-label(OPTION_ECHOPRT)dit(bf(tt(echoprt=<bool>)))
+label(OPTION_ECHOE)dit(bf(tt(echoe[=<bool>])))
+label(OPTION_ECHOK)dit(bf(tt(echok[=<bool>])))
+label(OPTION_ECHOKE)dit(bf(tt(echoke[=<bool>])))
+label(OPTION_ECHONL)dit(bf(tt(echonl[=<bool>])))
+label(OPTION_ECHOPRT)dit(bf(tt(echoprt[=<bool>])))
 label(OPTION_EOF)dit(bf(tt(eof=<byte>)))
 label(OPTION_EOL)dit(bf(tt(eol=<byte>)))
 label(OPTION_EOL2)dit(bf(tt(eol2=<byte>)))
@@ -2496,51 +3201,51 @@ label(OPTION_ERASE)dit(bf(tt(erase=<byte>)))
 label(OPTION_DISCARD)dit(bf(tt(discard=<byte>)))
 label(OPTION_FF0)dit(bf(tt(ff0)))
 label(OPTION_FF1)dit(bf(tt(ff1)))
-label(OPTION_FFDLY)dit(bf(tt(ffdly=<bool>)))
-label(OPTION_FLUSHO)dit(bf(tt(flusho=<bool>)))
-label(OPTION_HUPCL)dit(bf(tt(hupcl=<bool>)))
-label(OPTION_ICRNL)dit(bf(tt(icrnl=<bool>)))
-label(OPTION_IEXTEN)dit(bf(tt(iexten=<bool>)))
-label(OPTION_IGNCR)dit(bf(tt(igncr=<bool>)))
-label(OPTION_IGNPAR)dit(bf(tt(ignpar=<bool>)))
-label(OPTION_IMAXBEL)dit(bf(tt(imaxbel=<bool>)))
-label(OPTION_INLCR)dit(bf(tt(inlcr=<bool>)))
-label(OPTION_INPCK)dit(bf(tt(inpck=<bool>)))
+label(OPTION_FFDLY)dit(bf(tt(ffdly[=<bool>])))
+label(OPTION_FLUSHO)dit(bf(tt(flusho[=<bool>])))
+label(OPTION_HUPCL)dit(bf(tt(hupcl[=<bool>])))
+label(OPTION_ICRNL)dit(bf(tt(icrnl[=<bool>])))
+label(OPTION_IEXTEN)dit(bf(tt(iexten[=<bool>])))
+label(OPTION_IGNCR)dit(bf(tt(igncr[=<bool>])))
+label(OPTION_IGNPAR)dit(bf(tt(ignpar[=<bool>])))
+label(OPTION_IMAXBEL)dit(bf(tt(imaxbel[=<bool>])))
+label(OPTION_INLCR)dit(bf(tt(inlcr[=<bool>])))
+label(OPTION_INPCK)dit(bf(tt(inpck[=<bool>])))
 label(OPTION_INTR)dit(bf(tt(intr=<byte>)))
-label(OPTION_ISIG)dit(bf(tt(isig=<bool>)))
+label(OPTION_ISIG)dit(bf(tt(isig[=<bool>])))
 label(OPTION_ISPEED)dit(bf(tt(ispeed=<unsigned-int>)))
    Set the baud rate for incoming data on this line.nl()
    See also: link(ospeed)(OPTION_OSPEED), link(b19200)(OPTION_B19200)
-label(OPTION_ISTRIP)dit(bf(tt(istrip=<bool>)))
-label(OPTION_IUCLC)dit(bf(tt(iuclc=<bool>)))
-label(OPTION_IXANY)dit(bf(tt(ixany=<bool>)))
-label(OPTION_IXOFF)dit(bf(tt(ixoff=<bool>)))
-label(OPTION_IXON)dit(bf(tt(ixon=<bool>)))
+label(OPTION_ISTRIP)dit(bf(tt(istrip[=<bool>])))
+label(OPTION_IUCLC)dit(bf(tt(iuclc[=<bool>])))
+label(OPTION_IXANY)dit(bf(tt(ixany[=<bool>])))
+label(OPTION_IXOFF)dit(bf(tt(ixoff[=<bool>])))
+label(OPTION_IXON)dit(bf(tt(ixon[=<bool>])))
 label(OPTION_KILL)dit(bf(tt(kill=<byte>)))
 label(OPTION_LNEXT)dit(bf(tt(lnext=<byte>)))
 label(OPTION_MIN)dit(bf(tt(min=<byte>)))
 label(OPTION_NL0)dit(bf(tt(nl0)))
    Sets the newline delay to 0.
 label(OPTION_NL1)dit(bf(tt(nl1)))
-label(OPTION_NLDLY)dit(bf(tt(nldly=<bool>)))
-label(OPTION_NOFLSH)dit(bf(tt(noflsh=<bool>)))
-label(OPTION_OCRNL)dit(bf(tt(ocrnl=<bool>)))
-label(OPTION_OFDEL)dit(bf(tt(ofdel=<bool>)))
-label(OPTION_OFILL)dit(bf(tt(ofill=<bool>)))
-label(OPTION_OLCUC)dit(bf(tt(olcuc=<bool>)))
-label(OPTION_ONLCR)dit(bf(tt(onlcr=<bool>)))
-label(OPTION_ONLRET)dit(bf(tt(onlret=<bool>)))
-label(OPTION_ONOCR)dit(bf(tt(onocr=<bool>)))
-label(OPTION_OPOST)dit(bf(tt(opost=<bool>)))
+label(OPTION_NLDLY)dit(bf(tt(nldly[=<bool>])))
+label(OPTION_NOFLSH)dit(bf(tt(noflsh[=<bool>])))
+label(OPTION_OCRNL)dit(bf(tt(ocrnl[=<bool>])))
+label(OPTION_OFDEL)dit(bf(tt(ofdel[=<bool>])))
+label(OPTION_OFILL)dit(bf(tt(ofill[=<bool>])))
+label(OPTION_OLCUC)dit(bf(tt(olcuc[=<bool>])))
+label(OPTION_ONLCR)dit(bf(tt(onlcr[=<bool>])))
+label(OPTION_ONLRET)dit(bf(tt(onlret[=<bool>])))
+label(OPTION_ONOCR)dit(bf(tt(onocr[=<bool>])))
+label(OPTION_OPOST)dit(bf(tt(opost[=<bool>])))
    Enables or disables output processing; e.g., converts NL to CR-NL.
 label(OPTION_OSPEED)dit(bf(tt(ospeed=<unsigned-int>)))
    Set the baud rate for outgoing data on this line.nl()
    See also: link(ispeed)(OPTION_ISPEED), link(b19200)(OPTION_B19200)
-label(OPTION_PARENB)dit(bf(tt(parenb=<bool>)))
+label(OPTION_PARENB)dit(bf(tt(parenb[=<bool>])))
    Enable parity generation on output and parity checking for input.
-label(OPTION_PARMRK)dit(bf(tt(parmrk=<bool>)))
-label(OPTION_PARODD)dit(bf(tt(parodd=<bool>)))
-label(OPTION_PENDIN)dit(bf(tt(pendin=<bool>)))
+label(OPTION_PARMRK)dit(bf(tt(parmrk[=<bool>])))
+label(OPTION_PARODD)dit(bf(tt(parodd[=<bool>])))
+label(OPTION_PENDIN)dit(bf(tt(pendin[=<bool>])))
 label(OPTION_QUIT)dit(bf(tt(quit=<byte>)))
 label(OPTION_REPRINT)dit(bf(tt(reprint=<byte>)))
 label(OPTION_SANE)dit(bf(tt(sane)))
@@ -2555,12 +3260,12 @@ label(OPTION_TAB2)dit(bf(tt(tab2)))
 label(OPTION_TAB3)dit(bf(tt(tab3)))
 label(OPTION_TABDLY)dit(bf(tt(tabdly=<unsigned-int>)))
 label(OPTION_TIME)dit(bf(tt(time=<byte>)))
-label(OPTION_TOSTOP)dit(bf(tt(tostop=<bool>)))
+label(OPTION_TOSTOP)dit(bf(tt(tostop[=<bool>])))
 label(OPTION_VT0)dit(bf(tt(vt0)))
 label(OPTION_VT1)dit(bf(tt(vt1)))
-label(OPTION_VTDLY)dit(bf(tt(vtdly=<bool>)))
+label(OPTION_VTDLY)dit(bf(tt(vtdly[=<bool>])))
 label(OPTION_WERASE)dit(bf(tt(werase=<byte>)))
-label(OPTION_XCASE)dit(bf(tt(xcase=<bool>)))
+label(OPTION_XCASE)dit(bf(tt(xcase[=<bool>])))
 label(OPTION_XTABS)dit(bf(tt(xtabs)))
 label(OPTION_I_POP_ALL)dit(bf(tt(i-pop-all)))
    With UNIX System V STREAMS, removes all drivers from the stack.
@@ -2569,6 +3274,9 @@ label(OPTION_I_PUSH)dit(bf(tt(i-push=<string>)))
    (link(string)(TYPE_STRING)) onto the stack. For example, to make sure that a
    character device on Solaris supports termios etc, use the following options:
    tt(i-pop-all,i-push=ptem,i-push=ldterm,i-push=ttcompat)
+label(OPTION_TERMIOS_SETFLAGS)dit(bf(tt(termios-setflags=<word>:<flags>, setflags=<word>:<flags>)))
+   Sets one tt(c_*flag) word of tt(struct termios) to the given value. Word 0
+   is tt(c_iflag), word 3 is tt(c_lflag).
 enddit()
 
 startdit()enddit()nl()
@@ -2605,6 +3313,14 @@ label(OPTION_PTY_INTERVAL)dit(bf(tt(pty-interval=<seconds>)))
    periodically checks the HUP condition using tt(poll()) to find if the pty's
    slave side has been opened. The default polling interval is 1s. Use the
    pty-interval option [link(timeval)(TYPE_TIMEVAL)] to change this value.
+label(OPTION_SITOUT_EIO)dit(bf(tt(sitout-eio=<timeval>)))
+   The login program in Linux closes its tty/pty and reopens it for security
+   reasons. During this time the pty master would get EIO on I/O operations and
+   might terminate. With this option socat() tolerates EIO for the specified
+   time. Please note that in this state socat() blocks traffic in both
+   directions, even when it is not related to this channel.
+label(OPTION_TIOCSWINSZ)dit(bf(tt(tiocswinsz=<col>:<row>, tiocswinsz=<col>:<row>)))
+   Sets the size of a pseudo terminal.nl()
 enddit()
 
 
@@ -2618,7 +3334,7 @@ link(openssl-listen)(ADDRESS_OPENSSL_LISTEN) address types.
 
 startdit()
 label(OPTION_OPENSSL_CIPHERLIST)dit(bf(tt(cipher=<cipherlist>)))
-   Selects the list of ciphers that may be used for the connection.
+   Specifies the list of ciphers that may be used for the connection.
    See the man page of code(ciphers), section bf(CIPHER LIST FORMAT), for
    detailed information about syntax, values, and default of <cipherlist>.nl()
    Several cipher strings may be given, separated by ':'.
@@ -2633,19 +3349,39 @@ label(OPTION_OPENSSL_CIPHERLIST)dit(bf(tt(cipher=<cipherlist>)))
    Note that the peer must support the selected property, or the negotiation
    will fail.
 label(OPTION_OPENSSL_METHOD)dit(bf(tt(method=<ssl-method>)))
+   This option is based on deprecated functions and is only available when
+   socat() was build with option tt(--with-openssl-method).
+   Use option link(min-proto-version)(OPTION_OPENSSL_MIN_PROTO_VERSION)
+   and maybe link(max-proto-version)(OPTION_OPENSSL_MAX_PROTO_VERSION)
+   instead.
    Sets the protocol version to be used. Valid strings (not case sensitive)
    are:  
    startdit()
    dit(tt(SSL2)) Select SSL protocol version 2.
    dit(tt(SSL3)) Select SSL protocol version 3.
-   dit(tt(SSL23)) Select the best available SSL or TLS protocol. This is the default when
-   this option is not provided.
+   dit(tt(SSL23)) Select the best available SSL or TLS protocol.
    dit(tt(TLS1)) Select TLS protocol version 1.
    dit(tt(TLS1.1)) Select TLS protocol version 1.1.
    dit(tt(TLS1.2)) Select TLS protocol version 1.2.
-   dit(tt(DTLS1)) Select DTLS protocol version 1.
+   When this option is not provided OpenSSL negotiates the method with its
+   peer.
    enddit()
-label(OPTION_OPENSSL_VERIFY)dit(bf(tt(verify=<bool>)))
+label(OPTION_OPENSSL_MIN_PROTO_VERSION)dit(bf(tt(openssl-min-proto-version=<string>)), bf(tt(min-proto-version=<string>)))
+   This option tells OpenSSL to use this or a later SSL/TLS protocol version
+   and refuses to accept a lower/older protocol. Valid syntax is:
+   startdit()
+   dit(tt(SSL2)) Select SSL protocol version 2.
+   dit(tt(SSL3)) Select SSL protocol version 3.
+   dit(tt(TLS1)) dit(tt(TLS1.0)) Select TLS protocol version 1.
+   dit(tt(TLS1.1)) Select TLS protocol version 1.1.
+   dit(tt(TLS1.2)) Select TLS protocol version 1.2.
+   dit(tt(TLS1.3)) Select TLS protocol version 1.3.
+   enddit()
+label(OPTION_OPENSSL_MAX_PROTO_VERSION)dit(bf(tt(openssl-max-proto-version=<string>)), bf(tt(max-proto-version=<string>)))
+   This option is similar to link(min-proto-version)(OPTION_OPENSSL_MIN_PROTO_VERSION),
+   however, it disallows use of a higher protocol version. Useful for testing
+   the peer.
+label(OPTION_OPENSSL_VERIFY)dit(bf(tt(verify[=<bool>])))
    Controls check of the peer's certificate. Default is 1 (true). Disabling
    verify might open your socket for everyone, making the encryption useless!
 label(OPTION_OPENSSL_CERTIFICATE)dit(bf(tt(cert=<filename>)))
@@ -2675,12 +3411,21 @@ label(OPTION_OPENSSL_EGD)dit(bf(tt(egd=<filename>)))
    On some systems, openssl requires an explicit source of random data. Specify
    the socket name where an entropy gathering daemon like egd provides random
    data, e.g. /dev/egd-pool.
+label(OPTION_OPENSSL_MAXFRAGLEN)dit(bf(tt(openssl-maxfraglen=<int>, maxfraglen=<int>)))
+   For client connections, make a Max Fragment Length Negotiation Request to the server to limit the
+   maximum size fragment the server will send to us. Supported lengths are: 512, 1024, 2048, or
+   4096. Note that this option is not applicable for link(OPENSSL-LISTEN)(ADDRESS_OPENSSL_LISTEN).
+label(OPTION_OPENSSL_MAXSENDFRAG)dit(bf(tt(openssl-maxsendfrag=<int>, maxsendfrag=<int>)))
+   Limit the maximum size of the fragment we will send to the other side. Supported length range:
+   512 - 16384. Note that under link(OPENSSL-LISTEN)(ADDRESS_OPENSSL_LISTEN), the maximum fragment
+   size may be further limited by the client's Maximum Fragment Length Negotiation Request, if it
+   makes one.
 label(OPTION_OPENSSL_PSEUDO)dit(bf(tt(pseudo)))
    On systems where openssl cannot find an entropy source and where no entropy
    gathering daemon can be utilized, this option activates a mechanism for
-   providing pseudo entropy. This is archieved by taking the current time in
+   providing pseudo entropy. This is achieved by taking the current time in
    microseconds for feeding the libc pseudo random number generator with an
-   initial value. openssl is then feeded with output from NOEXPAND(random()) calls.nl()
+   initial value. openssl is then fed with output from NOEXPAND(random()) calls.nl()
    NOTE:This mechanism is not sufficient for generation of secure keys!
 label(OPTION_OPENSSL_COMPRESS)dit(bf(tt(compress)))
    Enable or disable the use of compression for a connection. Setting this to
@@ -2697,6 +3442,17 @@ label(OPTION_OPENSSL_COMMONNAME)dit(bf(tt(commonname=<string>)))
    certificates commonname. This option has only meaning when option
    link(verify)(OPTION_OPENSSL_VERIFY) is not disabled and the chosen cipher
    provides a peer certificate.
+label(OPTION_OPENSSL_NO_SNI)dit(bf(tt(no-sni[=<bool>])))
+   Do not use the client side Server Name Indication (SNI) feature that selects
+   the desired server certificate.nl()
+   Note: SNI is automatically used since socat() version 1.7.4.0 and uses
+   link(commonname)(OPTION_OPENSSL_COMMONNAME) or the given host name.
+label(OPTION_OPENSSL_SNIHOST)dit(bf(tt(snihost=<string>)))
+   Set the client side Server Name Indication (SNI) host name different from
+   the addressed server name or common name. This might be useful when the
+   server certificate has multiple host names or wildcard names because the
+   SNI host name is passed in cleartext to the server and might be eavesdropped;
+   with this option a mock name of the desired certificate may be transferred.
 label(OPTION_OPENSSL_FIPS)dit(bf(tt(fips)))
    Enables FIPS mode if compiled in. For info about the FIPS encryption
    implementation standard see lurl(http://oss-institute.org/fips-faq.html). 
@@ -2727,27 +3483,23 @@ enddit()
 startdit()enddit()nl()
 
 
-label(GROUP_TUN)em(bf(TUN option group))
+label(GROUP_INTERFACE)em(bf(INTERFACE option group))
 
-Options that control Linux TUN/TAP interface device addresses.
+These options may be applied to addresses link(INTERFACE)(ADDRESS_INTERFACE) and
+link(TUN)(ADDRESS_TUN). These address types and options are currently only
+implemented on Linux operating system.
+
+Note regarding VLANs: On incoming packets the Linux kernel strips off the VLAN
+tag before passing the data to the user space program on raw sockets. Special
+measures are required to get the VLAN information, see NOEXPAND(packet(7)) PACKET_AUXDATA,
+and to optionally insert the tag into the packet again, use option
+link(retrieve-vlan)(OPTION_RETRIEVE_VLAN) when you need this.
 
 startdit()
-label(OPTION_TUN_DEVICE)dit(bf(tt(tun-device=<device-file>)))
-   Instructs socat to take another path for the TUN clone device. Default is
-   tt(/dev/net/tun).
-label(OPTION_TUN_NAME)dit(bf(tt(tun-name=<if-name>)))
-   Gives the resulting network interface a specific name instead of the system
-   generated (tun0, tun1, etc.)
-label(OPTION_TUN_TYPE)dit(bf(tt(tun-type=[tun|tap])))
-   Sets the type of the TUN device; use this option to generate a TAP
-   device. See the Linux docu for the difference between these types.
-   When you try to establish a tunnel between two TUN devices, their types
-   should be the same.
-label(OPTION_IFF_NO_PI)dit(bf(tt(iff-no-pi)))
-   Sets the IFF_NO_PI flag which controls if the device includes additional
-   packet information in the tunnel.
-   When you try to establish a tunnel between two TUN devices, these flags
-   should have the same values.
+label(OPTION_RETRIEVE_VLAN)dit(bf(tt(retrieve-vlan)))
+   On packets incoming on raw sockets, retrieve the VLAN information and insert
+   it into the packets for further processing (Linux)
+
 label(OPTION_IFF_UP)dit(bf(tt(iff-up)))
    Sets the TUN network interface status UP. Strongly recommended.
 label(OPTION_IFF_BROADCAST)dit(bf(tt(iff-broadcast)))
@@ -2780,9 +3532,60 @@ label(OPTION_IFF_AUTOMEDIA)dit(bf(tt(iff-automedia)))
    Sets the AUTOMEDIA flag of the TUN device.
 label(OPTION_IFF_DYNAMIC)dit(bf(tt(iff-dynamic)))
    Sets the DYNAMIC flag of the TUN device.
+label(OPTION_INTERFACE_MTU)dit(bf(tt(interface-mtu=<num> (if-mtu=<num>))))
+   Sets the interfaces MTU using the netlink interface.
 enddit()
 
 startdit()enddit()nl()
+
+
+label(GROUP_TUN)em(bf(TUN option group))
+
+Options that control Linux TUN/TAP interface device addresses.
+
+startdit()
+label(OPTION_TUN_DEVICE)dit(bf(tt(tun-device=<device-file>)))
+   Instructs socat to take another path for the TUN clone device. Default is
+   tt(/dev/net/tun).
+label(OPTION_TUN_NAME)dit(bf(tt(tun-name=<if-name>)))
+   Gives the resulting network interface a specific name instead of the system
+   generated (tun0, tun1, etc.)
+label(OPTION_TUN_TYPE)dit(bf(tt(tun-type=[tun|tap])))
+   Sets the type of the TUN device; use this option to generate a TAP
+   device. See the Linux docu for the difference between these types.
+   When you try to establish a tunnel between two TUN devices, their types
+   should be the same.
+label(OPTION_IFF_NO_PI)dit(bf(tt(iff-no-pi)))
+   Sets the IFF_NO_PI flag which controls if the device includes additional
+   packet information in the tunnel.
+   When you try to establish a tunnel between two TUN devices, these flags
+   should have the same values.
+enddit()
+
+startdit()enddit()nl()
+
+label(GROUP_POSIXMQ)em(bf(POSIX-MQ option group))
+
+Options that may be applied to POSIX-MQ addresses.
+
+startdit()
+label(OPTION_POSIXMQ_PRIORITY)dit(bf(tt(posixmq-priority=<link(TYPE_UNSIGNED_INT)(unsigned int)>) (mq-prio))))
+   Sets the priority of messages (packets) written to the queue, or the minimal
+   priority of packet to be read from the queue.
+label(OPTION_POSIXMQ_FLUSH)dit(bf(tt(posixmq-flush (mq-flush))))
+   "Consumes" (drops) all messages currently in the queue before starting
+   transfers.
+label(OPTION_POSIXMQ_MAXMSG)dit(bf(tt(posixmq-maxmsg=<long> (mq-maxmsg))))
+   Sets the maxmsg parameter of the POSIX message queue when creating it.nl()
+   Note: This option applies only when the queue does not already exist.nl()
+   Note: The value is restricted by kernel setting
+   code(/proc/sys/fs/mqueue/msg_max) with system default as low as 10.
+label(OPTION_POSIXMQ_MSGSIZE)dit(bf(tt(posixmq-msgsize=<long> (mq-msgsize))))
+   Sets the msgsize parameter of the POSIX message queue when creating it.nl()
+   Note: This option applies only when the queue does not already exist.nl()
+   Note: The value is restricted by kernel setting
+   code(/proc/sys/fs/mqueue/msgsize_max).
+enddit()
 
 
 label(VALUES)
@@ -2804,9 +3607,37 @@ label(TYPE_COMMAND_LINE)dit(command-line)
    A string specifying a program name and its arguments, separated by single
    spaces. 
 label(TYPE_DATA)dit(data)
-   A raw data specification following em(dalan) syntax. Currently the only
-   valid form is a string starting with 'x' followed by an even number of hex
-   digits, specifying a sequence of bytes.
+   This is a more general data specification, "dalan" (low level data
+   description language). The given text string contains
+   information about the target data type and value. Generally a leading
+   character specifies the type of the following data item. In its specific
+   context a default data type may exist.nl()
+   Currently only the following specifications are implemented:nl()
+   description(
+   dit(i)  A signed integer number, stored in host byte order.nl()
+   Example:    bf(i-1000)    (Integer number -1000)
+   dit(I)  An unsigned integer number, stored in host byte order.nl()
+   dit(l)  A signed long integer number, stored in host byte order.nl()
+   dit(L)  An unsigned long integer number, stored in host byte order.nl()
+   dit(s)  A signed short integer number, stored in host byte order.nl()
+   dit(S)  An unsigned short integer number, stored in host byte order.nl()
+   dit(b)  A signed byte (signed char).nl()
+   dit(B)  An unsigned byte (unsigned char).nl()
+   dit(x)  Following is an even number of hex digits, stored as sequence of
+   bytes, the data length is the resulting number of bytes.nl()
+   Example:    bf(x7f000001) (IP address 127.0.0.1)
+   dit(")  Following is a string that is used with the common conversions 
+   \n \r \t \f \b \a \e \0; the string must be closed with '"'. Please note
+   that the quotes and backslashes need to be escaped from shell and socat()
+   conversion. No implicit \0 is appended.nl()
+   Example:    bf("Hello world!\n")
+   dit(')  A single char, with the usual conversions. Please note that the
+   quotes and backslashes need to be escaped from shell and socat() conversion.
+   nl()
+   Example:    bf('a')
+   )
+   Data items may be separated with white space without need to repeat the type
+   specifier again.
 label(TYPE_DIRECTORY)dit(directory)
    A string with usual unix() directory name semantics.
 label(TYPE_FACILITY)dit(facility)
@@ -2837,7 +3668,7 @@ label(TYPE_IPV4_ADDRESS)dit(IPv4 address)
    an IPv4 address.nl()
    Examples: 127.0.0.1, www.dest-unreach.org, dns2
 label(TYPE_IPV6_ADDRESS)dit(IPv6 address)
-   An iPv6 address in hexnumbers-and-colons notation enclosed in brackets, or a
+   An IPv6 address in hexnumbers-and-colons notation enclosed in brackets, or a
    hostname that resolves to an IPv6 address.nl()
    Examples: [::1], [1234:5678:9abc:def0:1234:5678:9abc:def0],
    ip6name.domain.org 
@@ -2846,10 +3677,10 @@ label(TYPE_LONG)dit(long)
 label(TYPE_LONGLONG)dit(long long)
    A number read with code(strtoll()). The value must fit into a C long long.
 label(TYPE_OFF)dit(off_t)
-   An implementation dependend signed number, usually 32 bits, read with strtol
+   An implementation dependent signed number, usually 32 bits, read with strtol
    or strtoll.
 label(TYPE_OFF64)dit(off64_t)
-   An implementation dependend signed number, usually 64 bits, read with strtol
+   An implementation dependent signed number, usually 64 bits, read with strtol
    or strtoll.
 label(TYPE_MODE_T)dit(mode_t)
    An unsigned integer, read with code(strtoul()), specifying mode (permission)
@@ -2890,6 +3721,14 @@ label(TYPE_USER)dit(user)
    If the first character is a decimal digit, the value is read with
    code(strtoul()) as unsigned integer specifying a user id. Otherwise, it must
    be an existing user name.
+label(TYPE_VSOCK_ADDRESS)dit(VSOCK cid)
+   A uint32_t (32 bit unsigned number) specifying a VSOCK Context Identifier
+   (CID), read with code(strtoul()).
+   There are several special addresses: VMADDR_CID_ANY (-1U) means any address
+   for binding; VMADDR_CID_HOST (2) is the well-known address of the host.
+label(TYPE_VSOCK_PORT)dit(VSOCK port)
+   A uint32_t (32 bit unsigned number) specifying a VSOCK port, read
+   with code(strtoul()).
 enddit()
 
 
@@ -2899,8 +3738,18 @@ manpagesection(EXAMPLES)
 
 startdit()
 
+COMMENT(I could not find a way to have these multiline examples with yodl,
+code() and verbatim() failed miserably...)
+COMMENT(Thus this tedious hack for now)
+
 label(EXAMPLE_ADDRESS_TCP4_CONNECT)
-dit(bf(tt(socat - TCP4:www.domain.org:80)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - TCP4:www.domain.org:80\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - TCP4:www.domain.org:80</div>)
 
 transfers data between link(STDIO)(ADDRESS_STDIO) (-) and a
 link(TCP4)(ADDRESS_TCP4_CONNECT) connection to port 80 of host 
@@ -2912,12 +3761,16 @@ label(EXAMPLE_ADDRESS_READLINE)
 label(EXAMPLE_OPTION_HISTORY)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat -d -d READLINE,history=$HOME/.http_history \\ 
-TCP4:www.domain.org:www,crnl\fP)
+mancommand(\fBsocat -d -d \\)
+mancommand(\.RS)
+mancommand(\fBREADLINE,history=$HOME/.http_history \\ 
+	TCP4:www.domain.org:www,crnl\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat -d -d  READLINE,history=$HOME/.http_history \</strong><br>
-<strong>TCP4:www.domain.org:www,crnl</strong></code><dd>)
+htmlcommand(<hr><div class="shell">socat -d -d &#x5C;
+    READLINE,history=$HOME/.http_history &#x5C;
+    TCP4:www.domain.org:www,crnl</div>)
 
 this is similar to the previous example, but you can edit the current line in a
 bash like manner (link(READLINE)(ADDRESS_READLINE)) and use the
@@ -2927,30 +3780,45 @@ progress (link(-d -d)(option_d_d)). The  port is specified by service name
 (link(crnl)(OPTION_CRNL)) instead of NL are used.
 
 
+COMMENT((bf(tt(socat TCP4-LISTEN:www TCP4:www.domain.org:www))))
+
 label(EXAMPLE_ADDRESS_TCP4_LISTEN)
-dit(bf(tt(socat TCP4-LISTEN:www TCP4:www.domain.org:www)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBTCP4-LISTEN:www \\ 
+	TCP4:www.domain.org:www\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    TCP4-LISTEN:www &#x5C;
+    TCP4:www.domain.org:www</div>)
 
 installs a simple TCP port forwarder. With
 link(TCP4-LISTEN)(ADDRESS_TCP4_LISTEN) it listens on local port "www" until a
 connection comes in, accepts it, then connects to the remote host
 (link(TCP4)(ADDRESS_TCP4_CONNECT)) and starts data transfer. It will not accept
-a econd connection. 
+a second connection. 
 
 label(EXAMPLE_OPTION_BIND_TCP4)
-label(EXAMPLE_OPTION_REUSEADDR)
+label(EXAMPLE_OPTION_SO_REUSEADDR)
 label(EXAMPLE_OPTION_FORK)
 label(EXAMPLE_OPTION_SUBSTUSER)
 label(EXAMPLE_OPTION_RANGE)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat -d -d -lmlocal2 \\ 
-TCP4-LISTEN:80,bind=myaddr1,reuseaddr,fork,su=nobody,range=10.0.0.0/8 \\ 
-TCP4:www.domain.org:80,bind=myaddr2\fP)
+mancommand(\fBsocat -d -d -lmlocal2 \\)
+mancommand(\.RS)
+mancommand(\fBTCP4-LISTEN:80,bind=myaddr1,reuseaddr,fork,su=nobody,range=10.0.0.0/8 \\ 
+	TCP4:www.domain.org:80,bind=myaddr2\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat -d -d -lmlocal2 \</strong><br>
-<strong>TCP4-LISTEN:80,bind=myaddr1,su=nobody,fork,range=10.0.0.0/8,reuseaddr \</strong><br>
-<strong>TCP4:www.domain.org:80,bind=myaddr2</strong></code><dd>)
+htmlcommand(<hr><div class="shell">socat -d -d -lmlocal2 &#x5C;
+    TCP4-LISTEN:80,bind=myaddr1,su=nobody,fork,range=10.0.0.0/8,reuseaddr &#x5C;
+    TCP4:www.domain.org:80,bind=myaddr2</div>)
 
 TCP port forwarder, each side bound to another local IP address
 (link(bind)(OPTION_BIND)). This example handles an almost
@@ -2959,7 +3827,7 @@ link(fork)(OPTION_FORK)'ing a new
 process after each code(accept()). It provides a little security by
 link(su)(OPTION_SUBSTUSER)'ing to user 
 nobody after forking; it only permits connections from the private 10 network
-(link(range)(OPTION_RANGE)); due to link(reuseaddr)(OPTION_REUSEADDR), it
+(link(range)(OPTION_RANGE)); due to link(reuseaddr)(OPTION_SO_REUSEADDR), it
 allows immediate restart after master process's termination, even if some child
 sockets are not completely shut down.
 With link(-lmlocal2)(option_lm), socat logs to stderr until successfully
@@ -2974,12 +3842,16 @@ label(EXAMPLE_OPTION_PTY)
 label(EXAMPLE_OPTION_STDERR)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat TCP4-LISTEN:5555,fork,tcpwrap=script \\ 
-EXEC:/bin/myscript,chroot=/home/sandbox,su-d=sandbox,pty,stderr\fP)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBTCP4-LISTEN:5555,fork,tcpwrap=script \\ 
+	EXEC:/bin/myscript,chroot=/home/sandbox,su-d=sandbox,pty,stderr\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat TCP4-LISTEN:5555,fork,tcpwrap=script \</strong><br>
-<strong>EXEC:/bin/myscript,chroot=/home/sandbox,su-d=sandbox,pty,stderr</strong></code><dd>)
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    TCP4-LISTEN:5555,fork,tcpwrap=script &#x5C;
+    EXEC:/bin/myscript,chroot=/home/sandbox,su-d=sandbox,pty,stderr</div>)
 
 a simple server that accepts connections
 (link(TCP4-LISTEN)(ADDRESS_TCP4_LISTEN)) and link(fork)(OPTION_FORK)'s a new
@@ -3001,12 +3873,16 @@ label(EXAMPLE_OPTION_CRNL)
 label(EXAMPLE_OPTION_MSS)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat EXEC:"mail.sh target@domain.com",fdin=3,fdout=4 \\ 
-TCP4:mail.relay.org:25,crnl,bind=alias1.server.org,mss=512\fP)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBEXEC:"mail.sh target@domain.com",fdin=3,fdout=4 \\ 
+	TCP4:mail.relay.org:25,crnl,bind=alias1.server.org,mss=512\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat EXEC:"mail.sh target@domain.com",fdin=3,fdout=4 \</strong><br>
-<strong>TCP4:mail.relay.org:25,crnl,bind=alias1.server.org,mss=512</strong></code><dd>)
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    EXEC:"mail.sh target@domain.com",fdin=3,fdout=4 &#x5C;
+    TCP4:mail.relay.org:25,crnl,bind=alias1.server.org,mss=512</div>)
 
 file(mail.sh) is a shell script, distributed with socat(), that implements a
 simple 
@@ -3017,14 +3893,25 @@ the program. Because mail.sh inherits stdin and stdout while socat() does not
 use them, the script can read a
 mail body from stdin. Socat() makes alias1 your local source address
 (link(bind)(OPTION_BIND)), cares for correct network line termination
-(link(crnl)(OPTION_CRNL)) and sends  
+(link(crnl)(OPTION_CRNL)) and sends 
 at most 512 data bytes per packet (link(mss)(OPTION_MSS)). 
 
 
 label(EXAMPLE_ADDRESS_GOPEN)
 label(EXAMPLE_OPTION_TERMIOS_RAWER)
 label(EXAMPLE_OPTION_ESCAPE)
-dit(bf(tt(socat -,escape=0x0f /dev/ttyS0,rawer,crnl)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fB-,escape=0x0f \\ 
+	/dev/ttyS0,rawer,crnl\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    -,escape=0x0f &#x5C;
+    /dev/ttyS0,rawer,crnl</div>)
 
 opens an interactive connection via the serial line, e.g. for talking with a
 modem. link(rawer)(OPTION_TERMIOS_RAWER) sets the console's and
@@ -3040,12 +3927,16 @@ label(EXAMPLE_OPTION_SOCKSUSER)
 label(EXAMPLE_OPTION_SOURCEPORT)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat UNIX-LISTEN:/tmp/.X11-unix/X1,fork \\ 
-SOCKS4:host.victim.org:127.0.0.1:6000,socksuser=nobody,sourceport=20\fP)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBUNIX-LISTEN:/tmp/.X11-unix/X1,fork \\ 
+	SOCKS4:host.victim.org:127.0.0.1:6000,socksuser=nobody,sourceport=20\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat UNIX-LISTEN:/tmp/.X11-unix/X1,fork \</strong><br>
-<strong>SOCKS4:host.victim.org:127.0.0.1:6000,socksuser=nobody,sourceport=20</strong></code><dd>)
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    UNIX-LISTEN:/tmp/.X11-unix/X1,fork &#x5C;
+    SOCKS4:host.victim.org:127.0.0.1:6000,socksuser=nobody,sourceport=20</div>)
 
 with link(UNIX-LISTEN)(ADDRESS_UNIX_LISTEN), socat() opens a listening
 unixdomain() socket file(/tmp/.X11-unix/X1). This path corresponds 
@@ -3065,7 +3956,18 @@ session with a given set of addresses and ports.
 
 label(EXAMPLE_option_u)
 label(EXAMPLE_OPTION_IGNOREEOF)
-dit(bf(tt(socat -u /tmp/readdata,seek-end=0,ignoreeof -)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat -u \\)
+mancommand(\.RS)
+mancommand(\fB/tmp/readdata,seek-end=0,ignoreeof \\)
+mancommand(\fBSTDIO\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat -u &#x5C;
+    /tmp/readdata,seek-end=0,ignoreeof &#x5C;
+    STDIO</div>)
 
 this is an example for unidirectional data transfer
 (link(-u)(option_u)). Socat() transfers data 
@@ -3081,12 +3983,16 @@ label(EXAMPLE_OPTION_SETSID)
 label(EXAMPLE_OPTION_CTTY)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fB(sleep 5; echo PASSWORD; sleep 5; echo ls; sleep 1) | 
-socat - EXEC:'ssh -l user server',pty,setsid,ctty\fP)
+mancommand(\fB(sleep 5; echo PASSWORD; sleep 5; echo ls; sleep 1) | \\)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBEXEC:'ssh -l user server',pty,setsid,ctty\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>(sleep 5; echo PASSWORD; sleep 5; echo ls; sleep 1) |</strong><br>
-<strong>socat - EXEC:'ssh -l user server',pty,setsid,ctty</strong></code><dd>)
+htmlcommand(<hr><div class="shell">(sleep 5; echo PASSWORD; sleep 5; echo ls; sleep 1) | 
+socat - &#x5C;
+    EXEC:'ssh -l user server',pty,setsid,ctty</div>)
 
 link(EXEC)(ADDRESS_EXEC)'utes an ssh session to server. Uses a link(pty)(OPTION_PTY) for communication between socat() and
 ssh, makes it ssh's controlling tty (link(ctty)(OPTION_CTTY)), 
@@ -3099,18 +4005,22 @@ label(EXAMPLE_OPTION_CREAT)
 label(EXAMPLE_OPTION_APPEND)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat -u TCP4-LISTEN:3334,reuseaddr,fork \\ 
-OPEN:/tmp/in.log,creat,append\fP)
+mancommand(\fBsocat -u \\)
+mancommand(\.RS)
+mancommand(\fBTCP4-LISTEN:3334,reuseaddr,fork \\ 
+	OPEN:/tmp/in.log,creat,append\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat -u TCP4-LISTEN:3334,reuseaddr,fork \</strong><br>
-<strong>OPEN:/tmp/in.log,creat,append</strong></code><dd>)
+htmlcommand(<hr><div class="shell">socat -u &#x5C;
+    TCP4-LISTEN:3334,reuseaddr,fork &#x5C;
+    OPEN:/tmp/in.log,creat,append</div>)
 
 implements a simple network based message collector. 
 For each client connecting to port 3334, a new child process is generated (option link(fork)(OPTION_FORK)).
 All data sent by the clients are link(append)(OPTION_APPEND)'ed to the file /tmp/in.log.
 If the file does not exist, socat link(creat)(OPTION_O_CREAT)'s it. 
-Option link(reuseaddr)(OPTION_REUSEADDR) allows immediate restart of the server
+Option link(reuseaddr)(OPTION_SO_REUSEADDR) allows immediate restart of the server
 process. 
 
 COMMENT(
@@ -3121,7 +4031,7 @@ For each client connecting to port 3335, a new child process is generated
 (option link(fork)(OPTION_FORK)).
 The contents of the file /tmp/motd is sent to each client.
 Messages sent by clients result in an error due to option link(rdonly)(OPTION_RDONLY).
-Option link(reuseaddr)(OPTION_REUSEADDR) allows immediate restart of the server
+Option link(reuseaddr)(OPTION_SO_REUSEADDR) allows immediate restart of the server
 process.  
 )
 COMMENT(
@@ -3134,7 +4044,18 @@ window size.
 )
 
 label(EXAMPLE_OPTION_NOECHO)
-dit(bf(tt(socat READLINE,noecho='[Pp]assword:' EXEC:'ftp ftp.server.com',pty,setsid,ctty)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBREADLINE,noecho='[Pp]assword:' \\ 
+	EXEC:'ftp ftp.server.com',pty,setsid,ctty\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    READLINE,noecho='[Pp]assword:' &#x5C;
+    EXEC:'ftp ftp.server.com',pty,setsid,ctty</div>)
 
 wraps a command line history (link(READLINE)(ADDRESS_READLINE)) around the link(EXEC)(ADDRESS_EXEC)'uted ftp client utility.
 This allows editing and reuse of FTP commands for relatively comfortable
@@ -3147,15 +4068,19 @@ prompts.
 label(EXAMPLE_ADDRESS_PTY)
 label(EXAMPLE_OPTION_SYMBOLIC_LINK)
 label(EXAMPLE_OPTION_WAIT_SLAVE)
-label(EXAMPLE_OPTION_NONBLOCK)
+label(EXAMPLE_OPTION_O_NONBLOCK)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat PTY,link=$HOME/dev/vmodem0,rawer,wait-slave \\\bf)
-mancommand(\fBEXEC:"ssh modemserver.us.org socat - /dev/ttyS0,nonblock,rawer"\fP)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBPTY,link=$HOME/dev/vmodem0,rawer,wait-slave \\ 
+	EXEC:'"ssh modemserver.us.org socat - /dev/ttyS0,nonblock,rawer"'\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat PTY,link=$HOME/dev/vmodem0,rawer,wait-slave \</strong><br>
-<strong>EXEC:'"ssh modemserver.us.org socat - /dev/ttyS0,nonblock,rawer"'</strong></code><dd>)
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    PTY,link=$HOME/dev/vmodem0,rawer,wait-slave &#x5C;
+    EXEC:'"ssh modemserver.us.org socat - /dev/ttyS0,nonblock,rawer"'</div>)
 
 generates a pseudo terminal 
 device (link(PTY)(ADDRESS_PTY)) on the client that can be reached under the
@@ -3166,24 +4091,76 @@ to a modemserver via ssh where another socat instance links it to
 file(/dev/ttyS0).
 
 
+label(EXAMPLE_OPTION_NETNS)
 mancommand(\.LP)
 mancommand(\.nf)
-mancommand(\fBsocat TCP4-LISTEN:2022,reuseaddr,fork \\ 
-PROXY:proxy:www.domain.org:22,proxyport=3128,proxyauth=user:pass\fP)
+mancommand(\fBsudo socat --experimental \\)
+mancommand(\.RS)
+mancommand(\fBTCP4-LISTEN:8000,reuseaddr,fork,netns=namespace1 \\ 
+	 TCP4-CONNECT:server2:8000\fP)
+mancommand(\.RE)
 mancommand(\.fi)
 
-htmlcommand(<dt><code><strong>socat TCP4-LISTEN:2022,reuseaddr,fork \</strong><br>
-<strong>PROXY:proxy:www.domain.org:22,proxyport=3128,proxyauth=user:pass</strong></code><dd>)
+htmlcommand(<hr><div class="shell">sudo socat --experimental &#x5C;
+    TCP4-LISTEN:8000,reuseaddr,fork,netns=namespace1 &#x5C;
+    TCP4-CONNECT:server2:8000</div>)
+
+creates a listener in the given network namespace that accepts TCP connections
+on port 8000 and forwards them to server2.
+
+
+label(EXAMPLE_TUN_NETNS)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsudo socat --experimental \\)
+mancommand(\.RS)
+mancommand(\fBTUN:192.168.2.1/24,up \\ 
+	 TUN:192.168.2.2/24,up,netns=namespace2\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">sudo socat --experimental &#x5C;
+    TUN:192.168.2.1/24,up &#x5C;
+    TUN:192.168.2.2/24,up,netns=namespace2</div>)
+
+creates two virtual network interfaces, one in default namespace, the other one
+in namespace2, and forwards packets between them, acting as a virtual
+network connection.
+
+
+label(EXAMPLE_PROXY_CONNECT)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBTCP4-LISTEN:2022,reuseaddr,fork \\ 
+	PROXY:proxy.local:www.domain.org:22,proxyport=3128,proxyauth=username:s3cr3t\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    TCP4-LISTEN:2022,reuseaddr,fork &#x5C;
+    PROXY:proxy.local:www.domain.org:22,proxyport=3128,proxyauth=username:s3cr3t</div>)
 
 starts a forwarder that accepts connections on port 2022, and directs them 
 through the link(proxy)(ADDRESS_PROXY_CONNECT) daemon listening on port 3128
-(link(proxyport)(OPTION_PROXYPORT)) on host proxy, using the
-CONNECT method, where they are authenticated as "user" with "pass" (link(proxyauth)(OPTION_PROXY_AUTHORIZATION)). The proxy 
+(link(proxyport)(OPTION_PROXYPORT)) on host proxy.local, using the
+CONNECT method, where they are authenticated as "username" with "s3cr3t"
+(link(proxyauth)(OPTION_PROXY_AUTHORIZATION)). proxy.local
 should establish connections to host www.domain.org on port 22 then.
 
 
 label(EXAMPLE_ADDRESS_OPENSSL_CONNECT)
-dit(bf(tt(socat - SSL:server:4443,cafile=server.crt,cert=client.pem)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBSSL:server:4443,cafile=./server.crt,cert=./client.pem\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    SSL:server:4443,cafile=./server.crt,cert=./client.pem</div>)
 
 is an OpenSSL client that tries to establish a secure connection to an SSL
 server. Option link(cafile)(OPTION_OPENSSL_CAFILE) specifies a file that
@@ -3197,7 +4174,18 @@ The first address ('-') can be replaced by almost any other socat address.
 
 
 label(EXAMPLE_ADDRESS_OPENSSL_LISTEN)
-dit(bf(tt(socat OPENSSL-LISTEN:4443,reuseaddr,pf=ip4,fork,cert=server.pem,cafile=client.crt PIPE)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBOPENSSL-LISTEN:4443,reuseaddr,pf=ip4,fork,cert=./server.pem,cafile=./client.crt \\ 
+	PIPE\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    OPENSSL-LISTEN:4443,reuseaddr,pf=ip4,fork,cert=./server.pem,cafile=./client.crt &#x5C;
+    PIPE</div>)
 
 is an OpenSSL server that accepts TCP connections, presents the certificate
 from the file server.pem and forces the client to present a certificate that is
@@ -3208,16 +4196,38 @@ For instructions on generating and distributing OpenSSL keys and certificates
 see the additional socat docu tt(socat-openssl.txt).
 
 
-dit(bf(tt(echo |socat -u - file:/tmp/bigfile,create,largefile,seek=100000000000)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBecho |
+socat -u - \\)
+mancommand(\.RS)
+mancommand(\fBFILE:/tmp/bigfile,create,largefile,seek=100000000000\fP)
+mancommand(\.RE)
+mancommand(\.fi)
 
-creates a 100GB sparse file; this requires a file system type that
-supports this (ext2, ext3, reiserfs, jfs; not minix, vfat). The operation of
+htmlcommand(<hr><div class="shell">echo | 
+socat -u - &#x5C;
+    FILE:/tmp/bigfile,create,largefile,seek=100000000000</div>)
+
+creates a 100GB+1B sparse file; this requires a file system type that
+supports this (ext2, ext3, ext4, reiserfs, xfs; not minix, vfat). The operation of
 writing 1 byte might take long (reiserfs: some minutes; ext2: "no" time), and
 the resulting file can consume some disk space with just its inodes (reiserfs:
 2MB; ext2: 16KB). 
 
 
-dit(bf(tt(socat tcp-l:7777,reuseaddr,fork system:'filan -i 0 -s >&2',nofork)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBTCP-L:7777,reuseaddr,fork \\ 
+	SYSTEM:'filan -i 0 -s >&2',nofork\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    TCP-L:7777,reuseaddr,fork &#x5C;
+    SYSTEM:'filan -i 0 -s >&amp;2',nofork</div>)
 
 listens for incoming TCP connections on port 7777. For each accepted
 connection, invokes a shell. This shell has its stdin and stdout directly
@@ -3225,20 +4235,67 @@ connected to the TCP socket (link(nofork)(OPTION_NOFORK)).  The shell starts fil
 stderr (your terminal window).
 
 
-dit(bf(tt(echo -e "\0\14\0\0\c" |socat -u - file:/usr/bin/squid.exe,seek=0x00074420)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBSTDIO,cfmakeraw \\ 
+	SHELL,pty,setsid,ctty,stderr\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    STDIO,cfmakeraw &#x5C;
+    SHELL,pty,setsid,ctty,stderr</div>)
+
+creates a shell in the current terminal that provides job control, history etc.
+
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBecho -e "\\0\\14\\0\\0\\c" |
+socat -u - \\)
+mancommand(\.RS)
+mancommand(\fBFILE:/usr/bin/squid.exe,seek=0x00074420\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">echo -e "\0\14\0\0\c" |
+socat -u - &#x5C;
+    FILE:/usr/bin/squid.exe,seek=0x00074420</div>)
 
 functions as primitive binary editor: it writes the 4 bytes 000 014 000 000 to
-the executable /usr/bin/squid at offset 0x00074420 (this is a real world patch
-to make the squid executable from Cygwin run under Windows, actual per May 2004).
+the executable /usr/bin/squid.exe at offset 0x00074420 (this was a real world patch
+to make the squid executable from Cygwin run under Windows, in 2004).
 
 
-dit(bf(tt(socat - tcp:www.blackhat.org:31337,readbytes=1000)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBTCP:www.blackhat.org:31337,readbytes=1000\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    TCP:www.blackhat.org:31337,readbytes=1000</div>)
 
 connects to an unknown service and prevents being flooded.
 
 
 label(EXAMPLE_END_CLOSE)
-dit(bf(tt(socat -U TCP:target:9999,end-close TCP-L:8888,reuseaddr,fork)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat -U \\)
+mancommand(\.RS)
+mancommand(\fBTCP:target:9999,end-close \\ 
+	TCP-L:8888,reuseaddr,fork\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat -U &#x5C;
+    TCP:target:9999,end-close &#x5C;
+    TCP-L:8888,reuseaddr,fork</div>)
 
 merges data arriving from different TCP streams on port 8888 to just one stream
 to target:9999. The link(end-close)(OPTION_END_CLOSE) option prevents the child
@@ -3248,15 +4305,70 @@ as the parent process lives; NOEXPAND(shutdown(2)) would actively terminate the
 connection).
 
 
+label(EXAMPLE_GENERIC_DCCP_SERVER)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBTCP-LISTEN:10021,reuseaddr,socktype=6,protocol=33,fork \\
+	PIPE\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    TCP-LISTEN:10021,reuseaddr,socktype=6,protocol=33,fork &#x5C;
+    PIPE</div>)
+
+is a simple DCCP echo server. DCCP is now directly provisioned in socat(),
+however this example shows how use socat()s TCP procedures and change the
+socket type to SOCK_DCCP=6 (on Linux) and the IP protocol to IPPROTO_DCCP=33.
+
+
+label(EXAMPLE_GENERIC_DCCP_CLIENT)
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBTCP:<server>:10021,reuseaddr,socktype=6,protocol=33,fork\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    TCP:&lt;server&gt;:10021,reuseaddr,socktype=6,protocol=33,fork</div>)
+
+is a simple DCCP client. DCCP is now directly provisioned in socat(),
+however this example shows how use socat()s TCP procedures, but changes the
+socket type to SOCK_DCCP=6 (on Linux) and the IP protocol to IPPROTO_DCCP=33.
+
+
 label(EXAMPLE_ADDRESS_UDP4_BROADCAST_CLIENT)
-dit(bf(tt(socat - UDP4-DATAGRAM:192.168.1.0:123,sp=123,broadcast,range=192.168.1.0/24)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBUDP4-DATAGRAM:192.168.1.0:123,sp=123,broadcast,range=192.168.1.0/24\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    UDP4-DATAGRAM:192.168.1.0:123,sp=123,broadcast,range=192.168.1.0/24</div>)
 
 sends a broadcast to the network 192.168.1.0/24 and receives the replies of the
 timeservers there. Ignores NTP packets from hosts outside this network.
 
 
 label(EXAMPLE_ADDRESS_GENERIC_CLIENT)
-dit(bf(tt(socat - SOCKET-DATAGRAM:2:2:17:x007bxc0a80100x0000000000000000,bind=x007bx00000000x0000000000000000,setsockopt-int=1:6:1,range=x0000xc0a80100x0000000000000000:x0000xffffff00x0000000000000000)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBSOCKET-DATAGRAM:2:2:17:x007bxc0a80100x0000000000000000,bind=x007bx00000000x0000000000000000,setsockopt-int=1:6:1,range=x0000xc0a80100x0000000000000000:x0000xffffff00x0000000000000000\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    SOCKET-DATAGRAM:2:2:17:x007bxc0a80100x0000000000000000,bind=x007bx00000000x0000000000000000,setsockopt-int=1:6:1,range=x0000xc0a80100x0000000000000000:x0000xffffff00x0000000000000000</div>)
 
 is semantically equivalent to the link(previous
 example)(EXAMPLE_ADDRESS_UDP4_BROADCAST_CLIENT), but all parameters are
@@ -3265,14 +4377,32 @@ tt(SO_BROADCAST).
 
 
 label(EXAMPLE_ADDRESS_IP4_BROADCAST_CLIENT)
-dit(bf(tt(socat - IP4-DATAGRAM:255.255.255.255:44,broadcast,range=10.0.0.0/8)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBIP4-DATAGRAM:255.255.255.255:44,broadcast,range=10.0.0.0/8\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    IP4-DATAGRAM:255.255.255.255:44,broadcast,range=10.0.0.0/8</div>)
 
 sends a broadcast to the local NOEXPAND(network(s)) using protocol 44. Accepts replies
 from the private address range only.
 
 
 label(EXAMPLE_ADDRESS_UDP4_MULTICAST)
-dit(bf(tt(socat - UDP4-DATAGRAM:224.255.0.1:6666,bind=:6666,ip-add-membership=224.255.0.1:eth0)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBUDP4-DATAGRAM:224.255.0.1:6666,bind=:6666,ip-add-membership=224.255.0.1:eth0\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    UDP4-DATAGRAM:224.255.0.1:6666,bind=:6666,ip-add-membership=224.255.0.1:eth0</div>)
 
 transfers data from stdin to the specified multicast address using UDP. Both
 local and remote ports are 6666. Tells the interface eth0 to also accept
@@ -3284,17 +4414,138 @@ operating system, bridges, or a badly configured switch.
 
 
 label(EXAMPLE_ADDRESS_TUN)
-dit(bf(tt(socat TCP:host2:4443 TUN:192.168.255.1/24,up)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBUDP:host2:4443 \\ 
+	TUN:192.168.255.1/24,up\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    UDP:host2:4443 &#x5C;
+    TUN:192.168.255.1/24,up</div>)
 
 establishes one side of a virtual (but not private!) network with host2 where a
 similar process might run, with UDP-L and tun address 192.168.255.2. They can
 reach each other using the addresses 192.168.255.1 and 192.168.255.2. Note that
-streaming eg. via TCP or SSL does not guarantee to retain packet boundaries and
-may thus cause packet loss.
+streaming eg.via TCP or SSL does not guarantee to retain packet boundaries and
+might thus cause packet loss.
+
+
+label(EXAMPLE_ADDRESS_VSOCK)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBVSOCK-CONNECT:2:1234\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    VSOCK-CONNECT:2:1234</div>)
+
+establishes a VSOCK connection with the host (host is always reachable with
+the well-know CID=2) on 1234 port.
+
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBVSOCK-LISTEN:1234\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    VSOCK-LISTEN:1234</div>)
+
+listens for a VSOCK connection on 1234 port.
+
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat - \\)
+mancommand(\.RS)
+mancommand(\fBVSOCK-CONNECT:31:4321,bind:5555\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat - &#x5C;
+    VSOCK-CONNECT:31:4321,bind:5555</div>)
+
+establishes a VSOCK connection with the guest that have CID=31 on 1234 port,
+binding the local socket to the 5555 port.
+
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBVSOCK-LISTEN:3333,reuseaddr,fork \\ 
+	VSOCK-CONNECT:42,3333\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    VSOCK-LISTEN:3333,reuseaddr,fork &#x5C;
+    VSOCK-CONNECT:42,3333</div>)
+
+starts a forwarder that accepts VSOCK connections on port 3333, and directs
+them to the guest with CID=42 on the same port.
+
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBVSOCK-LISTEN:22,reuseaddr,fork \\ 
+	TCP:localhost:22\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    VSOCK-LISTEN:22,reuseaddr,fork &#x5C;
+    TCP:localhost:22</div>)
+
+forwards VSOCK connections from 22 port to the local SSH server.
+Running this in a VM allows you to connect via SSH from the host using VSOCK,
+as in the example below.
+
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBTCP4-LISTEN:22222,reuseaddr,fork \\ 
+	VSOCK-CONNECT:33:22\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    TCP4-LISTEN:22222,reuseaddr,fork &#x5C;
+	   VSOCK-CONNECT:33:22</div>)
+
+forwards TCP connections from 22222 port to the guest with CID=33 listening on
+VSOCK port 22.
+Running this in the host, allows you to connect via SSH running
+"ssh -p 22222 user@localhost", if the guest runs the example above.
 
 
 label(EXAMPLE_INTERFACE)
-dit(bf(tt(socat PTY,link=/var/run/ppp,rawer INTERFACE:hdlc0)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat \\)
+mancommand(\.RS)
+mancommand(\fBPTY,link=/var/run/ppp,rawer \\ 
+	INTERFACE:hdlc0\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat &#x5C;
+    PTY,link=/var/run/ppp,rawer &#x5C;
+    INTERFACE:hdlc0</div>)
 
 circumvents the problem that pppd requires a serial device and thus might not
 be able to work on a synchronous line that is represented by a network device.
@@ -3303,27 +4554,141 @@ link(interface)(ADDRESS_INTERFACE) tt(hdlc0), and can transfer data between
 both devices. Use pppd on device tt(/var/run/ppp) then.
 
 
-label(EXAMPLE_HTTPECHO)
-dit(bf(tt(socat -T 1 -d -d TCP-L:10081,reuseaddr,fork,crlf SYSTEM:"echo -e \"\\\"HTTP/1.0 200 OK\\\nDocumentType: text/plain\\\n\\\ndate: \$\(date\)\\\nserver:\$SOCAT_SOCKADDR:\$SOCAT_SOCKPORT\\\nclient: \$SOCAT_PEERADDR:\$SOCAT_PEERPORT\\\n\\\"\"; cat; echo -e \"\\\"\\\n\\\"\"")))
+label(EXAMPLE_POSIXMQ_SEND)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat -u \\)
+mancommand(\.RS)
+mancommand(\fBSTDIO \\ 
+	POSIXMQ-SEND:/queue1,unlink-early,mq-prio=10\fP)
+mancommand(\.RE)
+mancommand(\.fi)
 
-creates a simple HTTP echo server: each HTTP client that connects gets a valid
+htmlcommand(<hr><div class="shell">socat -u &#x5C;
+    STDIO &#x5C;
+    POSIXMQ-SEND:/queue1,unlink-early,mq-prio=10</div>)
+
+Writes packets read from stdio (i.e., lines of input when run interactively)
+into POSIX message queue, with priority 10.
+
+
+label(EXAMPLE_POSIXMQ_RECV_FORK)
+
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat -u \\)
+mancommand(\.RS)
+mancommand(\fBPOSIXMQ-RECV:/queue1,fork,max-children=3 \\ 
+	SYSTEM:"worker.sh"\fP)
+
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat -u &#x5C;
+    POSIXMQ-RECV:/queue1,fork,max-children=3 &#x5C;
+    SYSTEM:"worker.sh"</div>)
+
+Receives messages (packets) from POSIX message queue and, for each message,
+forks a sub process that reads and processes the message. At most 3 sub
+processes are allowed at the same time.
+
+
+label(EXAMPLE_HTTPECHO)
+COMMENT( dit(bf(tt(socat -T 1 -d -d TCP-L:10081,reuseaddr,fork,crlf SYSTEM:"echo -e \"\\\"HTTP/1.0 200 OK\\\nDocumentType: text/plain\\\n\\\ndate: \$\(date\)\\\nserver:\$SOCAT_SOCKADDR:\$SOCAT_SOCKPORT\\\nclient: \$SOCAT_PEERADDR:\$SOCAT_PEERPORT\\\n\\\"\"; cat; echo -e \"\\\"\\\n\\\"\""))) )
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat -T 1 -d -d \\)
+mancommand(\.RS)
+mancommand(\fBTCP-L:10081,reuseaddr,fork,crlf \\ 
+	SYSTEM:"echo -e \\"\\\\\\"HTTP/1.0 200 OK\\\\\\nDocumentType: text/plain\\\\\\n\\\\\\ndate: \\$\\(date\\)\\\\\\nserver:\\$SOCAT_SOCKADDR:\\$SOCAT_SOCKPORT\\\\\\nclient: \\$SOCAT_PEERADDR:\\$SOCAT_PEERPORT\\\\\\n\\\\\\"\\"; cat; echo -e \\"\\\\\\"\\\\\\n\\\\\\"\\""\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat -T 1 -d -d &#x5C;
+    TCP-L:10081,reuseaddr,fork,crlf &#x5C;
+    SYSTEM:"echo -e \"\\\"HTTP/1.0 200 OK\\\nDocumentType: text/plain\\\n\\\ndate: \$\(date\)\\\nserver:\$SOCAT_SOCKADDR:\$SOCAT_SOCKPORT\\\nclient: \$SOCAT_PEERADDR:\$SOCAT_PEERPORT\\\n\\\"\"; cat; echo -e \"\\\"\\\n\\\"\""</div>)
+
+creates a very primitive HTTP echo server: each HTTP client that connects gets
+a valid
 HTTP reply that contains information about the client address and port as it is
 seen by the server host, the host address (which might vary on multihomed
 servers), and the original client request.
 
 
 label(EXAMPLE_ANCILLARY)
-dit(bf(tt(socat -d -d UDP4-RECVFROM:9999,so-broadcast,so-timestamp,ip-pktinfo,ip-recverr,ip-recvopts,ip-recvtos,ip-recvttl!!- SYSTEM:'export; sleep 1' |grep SOCAT)))
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsocat -d -d \\)
+mancommand(\.RS)
+mancommand(\fBUDP4-RECVFROM:9999,so-broadcast,so-timestamp,ip-pktinfo,ip-recverr,ip-recvopts,ip-recvtos,ip-recvttl!!- \\ 
+	SYSTEM:'export; sleep 1' |\fP)
+mancommand(\.RE)
+mancommand(\fBgrep SOCAT\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">socat -d -d &#x5C;
+    UDP4-RECVFROM:9999,so-broadcast,so-timestamp,ip-pktinfo,ip-recverr,ip-recvopts,ip-recvtos,ip-recvttl!!- &#x5C;
+    SYSTEM:'export; sleep 1' |
+grep SOCAT</div>)
 
 waits for an incoming UDP packet on port 9999 and prints the environment 
 variables provided by socat. On BSD based systems you have to replace
-link(tt(ip-pktinfo))(OPTION_IP_PKTINFO) with link(tt(ip-recvdstaddr))(OPTION_IP_RECVDSTADDR),link(tt(ip-recvif))(OPTION_IP_RECVIF). Especially interesting is
+link(tt(ip-pktinfo))(OPTION_IP_PKTINFO) with link(tt(ip-recvdstaddr))(OPTION_IP_RECVDSTADDR),link(tt(ip-recvif))(OPTION_IP_RECVIF). Especially of interest is
 SOCAT_IP_DSTADDR: it contains the target address of the packet which may be a
 unicast, multicast, or broadcast address.
 
 
-dit(bf(tt()))
+label(EXAMPLE_SSDP)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBecho -e "M-SEARCH * HTTP/1.1\\nHOST: 239.255.255.250:1900\\nMAN: \\"ssdp:discover\\"\\nMX: 4\\nST: \\"ssdp:all\\"\\n" |
+socat - \\)
+mancommand(\.RS)
+mancommand(\fBUDP-DATAGRAM:239.255.255.250:1900,crlf\fP)
+mancommand(\.RE)
+mancommand(\.fi)
 
+htmlcommand(<hr><div class="shell">echo -e "M-SEARCH * HTTP/1.1\nHOST: 239.255.255.250:1900\nMAN: \"ssdp:discover\"\nMX: 4\nST: \"ssdp:all\"\n" | &#x5C;
+socat - &#x5C;
+    UDP-DATAGRAM:239.255.255.250:1900,crlf</div>)
+
+sends an SSDP (Simple Service Discovery Protocol) query to the local network
+and collects and outputs the answers received.
+
+
+label(EXAMPLE_ADDRESS_ACCEPT_FD)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsystemd-socket-activate -l 1077 --inetd socat ACCEPT:0,fork PIPE\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">systemd-socket-activate -l 1077 --inetd socat ACCEPT:0,fork PIPE</div>)
+
+tt(systemd-socket-activate) is a program for testing tt(systemd) socket
+activation of daemons. With tt(--inetd) it waits for a connection on the
+specified port. It does not accept the connection but passes the listening file
+descriptor as FDs 0 and 1. Socat() accepts the waiting connection and starts
+data transfer.
+
+
+label(EXAMPLE_ADDRESS_TEXT)
+mancommand(\.LP)
+mancommand(\.nf)
+mancommand(\fBsudo socat -u TEXT:"0 $((2**31-1))" /proc/sys/net/ipv4/ping_group_range\fP)
+mancommand(\.RE)
+mancommand(\.fi)
+
+htmlcommand(<hr><div class="shell">sudo socat -u TEXT:"1" /proc/sys/net/ipv4/ip_forward</div>)
+
+Writes text into a tt(/proc/sys/) file using tt(sudo) using socat() TEXT address
+instead of piping it to a tt(tee) under tt(sudo).
+
+
+htmlcommand(<hr>)
+
+dit(bf(tt()))
 
 
 enddit()
@@ -3366,6 +4731,16 @@ manpagefiles()
 /usr/bin/procan
 
 
+label(SIGNALS)
+manpagesection(SIGNALS)
+
+description(
+label(signal_usr1)dit(SIGUSR1:) Causes logging of current transfer statistics.
+nl()
+See also link(option --statistics)(option_statistics)
+)
+
+
 label(ENVIRONMENT_VARIABLES)
 manpagesection(ENVIRONMENT VARIABLES)
 
@@ -3391,8 +4766,16 @@ address format. If name resolution does not return a matching entry, the first
 result (with differing IP version) is taken. With value 0, socat always selects
 the first record and its IP version. 
 
+dit(bf(SOCAT_MAIN_WAIT) (input)) Specifies the time (seconds) to sleep the
+main process on begin of main\(). Useful for debugging.
+
+dit(bf(SOCAT_TRANSFER_WAIT) (input)) Specifies the time (seconds) to sleep the
+process after opening addresses before entering the transfer loop. Useful for
+debugging.
+
 dit(bf(SOCAT_FORK_WAIT) (input)) Specifies the time (seconds) to sleep the
-parent and child processes after successful NOEXPAND(fork()). Useful for debugging.
+parent and child processes after successful NOEXPAND(fork()). Useful for
+debugging.
 
 dit(bf(SOCAT_VERSION) (output)) Socat sets this variable to its version string,
 e.g. tt("1.7.0.0") for released versions or e.g. tt("1.6.0.1+envvar") for
@@ -3400,8 +4783,8 @@ temporary versions; can be used in scripts invoked by socat.
 
 dit(bf(SOCAT_PID) (output)) Socat sets this variable to its process id. In case
 of link(fork)(OPTION_FORK) address option, SOCAT_PID gets the child processes
-id. Forking for link(exec)(ADDRESS_EXEC) and link(system)(ADDRESS_SYSTEM) does
-not change SOCAT_PID.
+id. Forking for link(exec)(ADDRESS_EXEC), link(system)(ADDRESS_SYSTEM), and
+link(SHELL)(ADDRESS_SHELL) does not change SOCAT_PID.
 
 dit(bf(SOCAT_PPID) (output)) Socat sets this variable to its process id. In
 case of link(fork)(OPTION_FORK), SOCAT_PPID keeps the pid of the master process.
@@ -3497,8 +4880,8 @@ link(su-d)(OPTION_SUBSTUSER_DELAYED), SHELL is set to the login shell of the
 given user.
 
 dit(bf(PATH) (output))
-Can be set with option link(path)(OPTION_PATH) for link(exec)(ADDRESS_EXEC) and
-link(system)(ADDRESS_SYSTEM) addresses.
+Can be set with option link(path)(OPTION_PATH) for link(exec)(ADDRESS_EXEC),
+link(system)(ADDRESS_SYSTEM), and link(SHELL)(ADDRESS_SHELL) addresses.
 
 dit(bf(HOME) (output))
 With options link(su)(OPTION_SUBSTUSER) and
@@ -3513,7 +4896,7 @@ manpagesection(CREDITS)
 The work of the following groups and organizations was invaluable for this
 project:
 
-The em(FSF) (GNU, lurl(http://www.fsf.org/) project 
+The em(FSF) (GNU, lurl(http://www.fsf.org/)) project 
 with their free and portable development software and
 lots of other useful tools and libraries.
 
@@ -3527,7 +4910,7 @@ standard specifications available on the Internet for free.
 label(VERSION)
 manpagesection(VERSION)
 
-This man page describes version 1.7.3 of socat().
+This man page describes version 1.8.1 of socat().
 
 
 label(BUGS)
@@ -3559,4 +4942,4 @@ Socat() home page lurl(http://www.dest-unreach.org/socat/)
 label(AUTHOR)
 manpageauthor()
 
-Gerhard Rieger <rieger@dest-unreach.org>
+Gerhard Rieger <rieger@dest-unreach.org> and contributors

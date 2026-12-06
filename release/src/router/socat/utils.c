@@ -38,6 +38,23 @@ void *memdup(const void *src, size_t n) {
    return dest;
 }
 
+#if !HAVE_PROTOTYPE_LIB_strndup
+char *strndup(
+	const char *s,
+	size_t n)
+{
+   char *m;
+   m = malloc(n+1);
+   if (m == NULL) {
+      return m;
+   }
+   strncpy(m, s, n);
+   m[n] = '\0';
+   return m;
+}
+#endif /* !HAVE_PROTOTYPE_LIB_strndup */
+
+
 /* search the keyword-table for a match of the leading part of name. */
 /* returns the pointer to the matching field of the keyword or NULL if no
    keyword was found. */
@@ -89,7 +106,6 @@ int setenv(const char *name, const char *value, int overwrite) {
 #endif /* !HAVE_SETENV */
 
 
-
 /* sanitizes an "untrusted" character. output buffer must provide at least 4
    characters space.
    Does not append \0. returns length of output (currently: max 4) */
@@ -97,7 +113,7 @@ static size_t sanitize_char(char c, char *o, int style) {
    int hn;	/* high nibble */
    int ln;	/* low nibble */
    int n;	/* written chars */
-   if (isprint(c)) {
+   if (isprint((unsigned char)c)) {
       *o = c;
       return 1;
    }
@@ -160,7 +176,7 @@ char *xiosubstr(char *scratch, const char *str, size_t from, size_t len) {
    *scratch = '\0';
    return scratch0;
 }
-      
+
 
 /* since version 1.7.2.4 socat supports C-99 behaviour of snprintf but still
    can handle the old glibc case with -1 return on truncation.

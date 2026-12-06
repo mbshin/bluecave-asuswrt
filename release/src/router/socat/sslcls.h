@@ -8,8 +8,13 @@
 #if WITH_SYCLS
 #if WITH_OPENSSL
 
+#if HAVE_OPENSSL_INIT_SSL
+int sycOPENSSL_init_ssl(uint64_t opts, const void *settings);
+#endif
 void sycSSL_load_error_strings(void);
 int sycSSL_library_init(void);
+const SSL_METHOD *sycTLS_client_method(void);
+const SSL_METHOD *sycTLS_server_method(void);
 const SSL_METHOD *sycSSLv2_client_method(void);
 const SSL_METHOD *sycSSLv2_server_method(void);
 const SSL_METHOD *sycSSLv3_client_method(void);
@@ -22,8 +27,12 @@ const SSL_METHOD *sycTLSv1_1_client_method(void);
 const SSL_METHOD *sycTLSv1_1_server_method(void);
 const SSL_METHOD *sycTLSv1_2_client_method(void);
 const SSL_METHOD *sycTLSv1_2_server_method(void);
+const SSL_METHOD *sycDTLS_client_method(void);
+const SSL_METHOD *sycDTLS_server_method(void);
 const SSL_METHOD *sycDTLSv1_client_method(void);
 const SSL_METHOD *sycDTLSv1_server_method(void);
+const SSL_METHOD *sycDTLSv1_2_client_method(void);
+const SSL_METHOD *sycDTLSv1_2_server_method(void);
 SSL_CTX *sycSSL_CTX_new(const SSL_METHOD *method);
 SSL *sycSSL_new(SSL_CTX *ctx);
 int sycSSL_CTX_load_verify_locations(SSL_CTX *ctx, const char *CAfile,
@@ -35,6 +44,12 @@ void sycSSL_CTX_set_verify(SSL_CTX *ctx, int mode,
 			   int (*verify_callback)(int, X509_STORE_CTX *));
 int sycSSL_CTX_set_tmp_dh(SSL_CTX *ctx, DH *dh);
 int sycSSL_CTX_set_cipher_list(SSL_CTX *ctx, const char *str);
+#if HAVE_SSL_CTX_set_tlsext_max_fragment_length || defined(SSL_CTX_set_tlsext_max_fragment_length)
+int sycSSL_CTX_set_tlsext_max_fragment_length(SSL_CTX *ctx, uint8_t mode);
+#endif
+#if HAVE_SSL_CTX_set_max_send_fragment || defined(SSL_CTX_set_max_send_fragment)
+int sycSSL_CTX_set_max_send_fragment(SSL_CTX *ctx, long msf);
+#endif
 int sycSSL_set_cipher_list(SSL *ssl, const char *str);
 long sycSSL_get_verify_result(SSL *ssl);
 int sycSSL_set_fd(SSL *ssl, int fd);
@@ -67,8 +82,11 @@ const char *sycSSL_COMP_get_name(const COMP_METHOD *comp);
 
 #if WITH_OPENSSL
 
+#define sycOPENSSL_init_ssl(o,s) OPENSSL_init_ssl(o,s)
 #define sycSSL_load_error_strings() SSL_load_error_strings()
 #define sycSSL_library_init() SSL_library_init()
+#define sycTLS_client_method() TLS_client_method()
+#define sycTLS_server_method() TLS_server_method()
 #define sycSSLv2_client_method() SSLv2_client_method()
 #define sycSSLv2_server_method() SSLv2_server_method()
 #define sycSSLv3_client_method() SSLv3_client_method()
@@ -81,8 +99,12 @@ const char *sycSSL_COMP_get_name(const COMP_METHOD *comp);
 #define sycTLSv1_1_server_method() TLSv1_1_server_method()
 #define sycTLSv1_2_client_method() TLSv1_2_client_method()
 #define sycTLSv1_2_server_method() TLSv1_2_server_method()
+#define sycDTLS_client_method() DTLS_client_method()
+#define sycDTLS_server_method() DTLS_server_method()
 #define sycDTLSv1_client_method() DTLSv1_client_method()
 #define sycDTLSv1_server_method() DTLSv1_server_method()
+#define sycDTLSv1_2_client_method() DTLSv1_2_client_method()
+#define sycDTLSv1_2_server_method() DTLSv1_2_server_method()
 #define sycSSL_CTX_new(m) SSL_CTX_new(m)
 #define sycSSL_new(c) SSL_new(c)
 #define sycSSL_CTX_load_verify_locations(c,f,p) SSL_CTX_load_verify_locations(c,f,p)
@@ -92,6 +114,12 @@ const char *sycSSL_COMP_get_name(const COMP_METHOD *comp);
 #define sycSSL_CTX_set_verify(c,m,v) SSL_CTX_set_verify(c,m,v)
 #define sycSSL_CTX_set_tmp_dh(c,d) SSL_CTX_set_tmp_dh(c,d)
 #define sycSSL_CTX_set_cipher_list(c,s) SSL_CTX_set_cipher_list(c,s)
+#if HAVE_SSL_CTX_set_tlsext_max_fragment_length || defined(SSL_CTX_set_tlsext_max_fragment_length)
+#define sycSSL_CTX_set_tlsext_max_fragment_length(c,m) SSL_CTX_set_tlsext_max_fragment_length(c, m)
+#endif
+#if HAVE_SSL_CTX_set_max_send_fragment || defined(SSL_CTX_set_max_send_fragment)
+#define sycSSL_CTX_set_max_send_fragment(c,m) SSL_CTX_set_max_send_fragment(c, m)
+#endif
 #define sycSSL_set_cipher_list(s,t) SSL_set_cipher_list(s,t)
 #define sycSSL_get_verify_result(s) SSL_get_verify_result(s)
 #define sycSSL_set_fd(s,f) SSL_set_fd(s,f)
