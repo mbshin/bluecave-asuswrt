@@ -1,7 +1,12 @@
+# Copyright (c) 2001-2022 Lutz Mueller <lutz@users.sourceforge.net>, et. al.
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
 EXTRA_DIST =
 lib_LTLIBRARIES =
 noinst_LTLIBRARIES =
 
+# apple makernote currently cannot save itself, which is required functionality... reenable once it does.
+# include apple/Makefile-files
 include canon/Makefile-files
 include fuji/Makefile-files
 include olympus/Makefile-files
@@ -29,7 +34,10 @@ libexif_la_SOURCES =		\
 	exif-mnote-data-priv.h	\
 	exif-tag.c		\
 	exif-utils.c		\
-	i18n.h
+	i18n.h          \
+	exif-gps-ifd.c  \
+	exif-gps-ifd.h
+
 libexif_la_DEPENDENCIES = \
 	$(srcdir)/libexif.sym \
 	libmnote-canon.la		\

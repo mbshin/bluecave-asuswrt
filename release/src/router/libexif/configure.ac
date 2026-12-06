@@ -1,34 +1,40 @@
-AC_PREREQ(2.59)
-AC_INIT([EXIF library], [0.6.19], [libexif-devel@lists.sourceforge.net], [libexif])
+dnl autoconf configuration for libexif
+dnl
+dnl Copyright (c) 2001-2022 Lutz Mueller <lutz@users.sourceforge.net>, et. al.
+dnl SPDX-License-Identifier: LGPL-2.0-or-later
+
+AC_PREREQ(2.69)
+AC_INIT([EXIF library],
+        [0.6.26],
+        [libexif-devel@lists.sourceforge.net],
+        [libexif],
+        [https://libexif.github.io/])
 AC_CONFIG_SRCDIR([libexif/exif-data.h])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_MACRO_DIR([auto-m4])
-AM_INIT_AUTOMAKE([-Wall gnu 1.9 dist-bzip2 dist-zip check-news])
+AM_INIT_AUTOMAKE([
+  -Wall
+  gnu
+  1.14.1
+  dist-xz
+  dist-bzip2
+  dist-zip
+  check-news
+  subdir-objects
+])
 AM_MAINTAINER_MODE
 
-if test ! -d "$srcdir/m4m"; then
-AC_MSG_ERROR([
-You are missing the m4m/ directory in your top
-$PACKAGE_TARNAME source directory.
-
-You are probably using an ill-maintained CVS tree.
-Running
-
-    cd $srcdir
-    cvs co m4m
-
-and re-running autogen.sh might help.
-])
-fi
+AM_SILENT_RULES([yes])
 
 GP_CHECK_SHELL_ENVIRONMENT
 GP_CONFIG_MSG([Build])
-GP_CONFIG_MSG([Source code location],[${srcdir}])
+GP_CONFIG_MSG([Source code location], [${srcdir}])
 
 dnl ---------------------------------------------------------------------------
 dnl Advanced information about versioning:
 dnl   * "Writing shared libraries" by Mike Hearn
 dnl         http://plan99.net/~mike/writing-shared-libraries.html
+dnl         originally http://navi.cx/~mike/writing-shared-libraries.html
 dnl   * libtool.info chapter "Versioning"
 dnl   * libtool.info chapter "Updating library version information"
 dnl ---------------------------------------------------------------------------
@@ -54,9 +60,12 @@ dnl 14:2:0   added XP_ WinXP tags (for 0.6.15)
 dnl 14:2:1   0.6.17
 dnl 15:3:0   added exif_loader_get_buf (for 0.6.18)
 dnl 15:3:1   0.6.19
+dnl 15:3:2   0.6.20
+dnl 15:3:3   0.6.21
+dnl 15:3:4   0.6.22
 LIBEXIF_CURRENT=15
 LIBEXIF_AGE=3
-LIBEXIF_REVISION=1
+LIBEXIF_REVISION=4
 AC_SUBST([LIBEXIF_AGE])
 AC_SUBST([LIBEXIF_REVISION])
 AC_SUBST([LIBEXIF_CURRENT])
@@ -64,14 +73,41 @@ AC_SUBST([LIBEXIF_CURRENT_MIN],[`expr $LIBEXIF_CURRENT - $LIBEXIF_AGE`])
 LIBEXIF_VERSION_INFO="$LIBEXIF_CURRENT:$LIBEXIF_REVISION:$LIBEXIF_AGE"
 AC_SUBST([LIBEXIF_VERSION_INFO])
 
-AC_PROG_CC
-AC_C_CONST
 AC_C_INLINE
-dnl FIXME: AC_LIBTOOL_WIN32_DLL
-AM_PROG_LIBTOOL
+AM_PROG_AR
+LT_INIT([win32-dll])
 AM_CPPFLAGS="$CPPFLAGS"
-GP_CONFIG_MSG([Compiler],[${CC}])
+GP_CONFIG_MSG([Compiler], [${CC}])
 
+
+dnl --------------------------------------------------------------------
+dnl check for "diff" and "diff -u"
+dnl --------------------------------------------------------------------
+
+AC_ARG_VAR([DIFF], [path to diff utility (default: no)])
+AC_PATH_PROG([DIFF], [diff], [no])
+AM_CONDITIONAL([HAVE_DIFF], [test "x$DIFF" != xno])
+
+DIFF_U="no"
+AS_IF([test "x$DIFF" != xno], [dnl
+AC_MSG_CHECKING([whether diff supports -u])
+echo moo > conftest-a.c
+echo moo > conftest-b.c
+AS_IF([${DIFF} -u conftest-a.c conftest-b.c], [dnl
+  AC_MSG_RESULT([yes])
+  DIFF_U="$DIFF -u"
+], [dnl
+  AC_MSG_RESULT([no])
+])
+rm -f conftest-a.c conftest-b.c
+])
+AC_SUBST([DIFF_U])
+AM_CONDITIONAL([HAVE_DIFF_U], [test "x$DIFF_U" != xno])
+
+
+dnl --------------------------------------------------------------------
+
+AC_SYS_LARGEFILE
 
 dnl Create a stdint.h-like file containing size-specific integer definitions
 dnl that will always be available
@@ -85,13 +121,11 @@ dnl ------------------------------------------------------------------------
 ship_binaries=false
 AC_ARG_ENABLE([ship-binaries],
 [AS_HELP_STRING([--enable-ship-binaries],
-[Whether to ship binaries in the tarball [default=no]])],[
-	if test x$enableval = xyes; then
-		ship_binaries=true
-	fi
+                [Whether to ship binaries in the tarball [default=no]])], [
+AS_VAR_IF([enableval], [yes], [ship_binaries=true])
 ])
-AM_CONDITIONAL([SHIP_BINARIES],[$ship_binaries])
-GP_CONFIG_MSG([Ship binaries in tarball],[$ship_binaries])
+AM_CONDITIONAL([SHIP_BINARIES], [$ship_binaries])
+GP_CONFIG_MSG([Ship binaries in tarball], [$ship_binaries])
 
 
 dnl ---------------------------------------------------------------------------
@@ -112,30 +146,79 @@ dnl ---------------------------------------------------------------------------
 LIBS_orig="$LIBS"
 LIBS="$LIBS -lm"
 AC_MSG_CHECKING([for math functions in libm])
-AC_LINK_IFELSE([
-	#include <math.h>
-	int main() {
-	  double s = sqrt(0);
-	  double p = pow(s,s);
-	  return (int)p;
-	}
-], [AC_MSG_RESULT(yes)], [
-	AC_MSG_RESULT(no)
+AC_LINK_IFELSE([AC_LANG_PROGRAM([
+	  #include <math.h>
+	  ],[
+	    double s = sqrt(0);
+	    double p = pow(s,s);
+	    (void) p;
+	  ])],
+	[AC_MSG_RESULT([yes])], [
+	AC_MSG_RESULT([no])
 	LIBS="$LIBS_orig"
 	AC_MSG_CHECKING([for math functions without libm])
-	AC_LINK_IFELSE([
+	AC_LINK_IFELSE([AC_LANG_PROGRAM([
 		#include <math.h>
-		int main() {
+		],[
 		  double s = sqrt(0);
 		  double p = pow(s,s);
-		  return (int)p;
-		}
-	], [
-		AC_MSG_RESULT(yes)
+		  (void) p;
+		])],
+	[
+		AC_MSG_RESULT([yes])
 	],[
-		AC_MSG_RESULT(no)
+		AC_MSG_RESULT([no])
 		AC_MSG_ERROR([*** Could not find sqrt() & pow() functions])
 	])
+])
+
+# Check whether libfailmalloc is available for tests
+CHECK_FAILMALLOC
+
+# Add valgrind test rules
+# Unfortunately, the valgrind macros extend the makefile with GNU-specific
+# features, so they can only be included when GNU make is available.
+AC_MSG_CHECKING([for GNU make conditionals])
+cat >conftest-makefile-$$.tmp <<EOF
+all:
+ifeq (1,0)
+	false
+else
+	@true
+endif
+EOF
+if ${MAKE-make} -f conftest-makefile-$$.tmp >/dev/null 2>&1 ; then
+	GNU_MAKE=yes
+	AC_MSG_RESULT([yes])
+else
+	GNU_MAKE=no
+	AC_MSG_RESULT([no])
+fi
+rm -f conftest-makefile-$$.tmp
+
+AC_ARG_ENABLE([possible-valgrind],
+[AS_HELP_STRING([--disable-possible-valgrind],
+                [Whether to allow for the possibility of valgrind tests in the makefile])],
+[POSSIBLE_VALGRIND="${enableval#no}"],
+[POSSIBLE_VALGRIND="${GNU_MAKE#no}"])
+
+# Add support for running tests with valgrind
+AX_VALGRIND_DFLT([helgrind], [off])
+AX_VALGRIND_DFLT([drd], [off])
+AX_VALGRIND_DFLT([sgcheck], [off])
+AX_VALGRIND_CHECK
+
+AC_MSG_CHECKING([if valgrind tests are possible])
+AS_IF([test -n "$POSSIBLE_VALGRIND" && test "$enable_valgrind" = "yes"],
+[AC_MSG_RESULT([yes])],
+[
+	# Don't even provide for the option to enable valgrind. Instead,
+	# clear out the content that would wreck the makefile's portability.
+	# This is needed on e.g. BSD make since it doesn't support ifeq/endif
+	# that AX_VALGRIND_CHECK adds to the makefile.
+	VALGRIND_CHECK_RULES=
+	AM_CONDITIONAL([VALGRIND_ENABLED], [false])
+	AC_MSG_RESULT([no])
 ])
 
 # doc support
@@ -148,34 +231,27 @@ GP_CHECK_DOXYGEN
 # graphs, so it is disabled by default.
 set_enable_internal_docs=no
 AC_ARG_ENABLE([internal-docs], [dnl
-AS_HELP_STRING([--enable-internal-docs], 
-[Build internal code docs if doxygen available])], [dnl
+AS_HELP_STRING([--enable-internal-docs],
+               [Build internal code docs if doxygen available])], [
 dnl If either --enable-foo nor --disable-foo were given, execute this.
-  if   test "x$enableval" = xno \
-    || test "x$enableval" = xoff \
-    || test "x$enableval" = xfalse; 
-  then
-    set_enable_internal_docs=no
-  elif test "x$enableval" = xyes \
-    || test "x$enableval" = xon \
-    || test "x$enableval" = xtrue
-  then
-    set_enable_internal_docs=yes
-  fi
+AS_CASE(["$enableval"],
+        [no|off|false], [set_enable_internal_docs=no],
+        [yes|on|true],  [set_enable_internal_docs=yes])
 ])
 AC_MSG_CHECKING([whether to create internal code docs])
 AC_MSG_RESULT([${set_enable_internal_docs}])
-AM_CONDITIONAL([ENABLE_INTERNAL_DOCS], [test "x${set_enable_internal_docs}" = "xyes"])
+AM_CONDITIONAL([ENABLE_INTERNAL_DOCS],
+               [test "x${set_enable_internal_docs}" = "xyes"])
 
 
 # ---------------------------------------------------------------------------
 # i18n support
 # ---------------------------------------------------------------------------
-ALL_LINGUAS="be cs da de en_CA en_GB es fr it ja nl pl pt pt_BR ru sk sq sr sv vi zh_CN"
+ALL_LINGUAS="ar be bs cs da de en_AU en_CA en_GB es fr it ja ka ms nl pl pt pt_BR ro ru sk sq sr sv tr uk vi zh_CN"
 AM_PO_SUBDIRS
 GP_GETTEXT_HACK([${PACKAGE}-${LIBEXIF_CURRENT_MIN}],
                 [Lutz Mueller and others])
-AM_GNU_GETTEXT_VERSION([0.14.1])
+AM_GNU_GETTEXT_VERSION([0.18.3])
 AM_GNU_GETTEXT([external])
 AM_ICONV()
 GP_GETTEXT_FLAGS()
@@ -184,7 +260,21 @@ GP_GETTEXT_FLAGS()
 dnl ---------------------------------------------------------------------------
 dnl Thread-safe functions
 dnl ---------------------------------------------------------------------------
-AC_CHECK_FUNCS(localtime_r)
+AC_MSG_CHECKING([for localtime_s])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+  #include <time.h>
+]], [[
+  localtime_s(NULL, NULL);
+]])], [dnl
+  have_localtime_s="yes"
+  AC_DEFINE([HAVE_LOCALTIME_S], [1], [Define to 1 if you have localtime_s()])
+], [dnl
+  have_localtime_s="no"
+])
+AC_MSG_RESULT([$have_localtime_s])
+
+AC_CHECK_FUNCS([localtime_r])
+
 
 dnl ---------------------------------------------------------------------------
 dnl Compiler/Linker Options and Warnings
@@ -192,23 +282,27 @@ dnl ---------------------------------------------------------------------------
 AM_CPPFLAGS="$AM_CPPFLAGS -I\$(top_srcdir)"
 AM_CPPFLAGS="$AM_CPPFLAGS -I\$(top_builddir)"
 AM_LDFLAGS="$LDFLAGS"
-if test "x$GCC" = "xyes"; then
-    AM_CFLAGS="$AM_CFLAGS -ansi -pedantic-error"
-    AM_CXXFLAGS="$AM_CXXFLAGS -ansi -pedantic-error"
+AS_VAR_IF([GCC], [yes], [dnl
+    AM_CFLAGS="$AM_CFLAGS -ansi -pedantic-errors"
+    AM_CXXFLAGS="$AM_CXXFLAGS -ansi -pedantic-errors"
     AM_CPPFLAGS="$AM_CPPFLAGS -g -Wall -Wmissing-declarations -Wmissing-prototypes"
     AM_LDFLAGS="$AM_LDFLAGS -g -Wall"
-fi
+])
 
+dnl AC_SUBST([AM_CFLAGS])
+dnl AC_SUBST([AM_CXXFLAGS])
+AC_SUBST([AM_CPPFLAGS])
+AC_SUBST([AM_LDFLAGS])
 
-
-AC_SUBST(AM_CPPFLAGS)
-AC_SUBST(AM_LDFLAGS)
-
+dnl Not strictly necessary, but helps pulling translations.
+GP_CHECK_PROG([RSYNC], [rsync], [file copying command])
+AM_CONDITIONAL([HAVE_RSYNC], [test "x$RSYNC" != xno])
 
 dnl ---------------------------------------------------------------------------
 dnl Output files
 dnl ---------------------------------------------------------------------------
-AC_CONFIG_FILES([  po/Makefile.in
+AC_CONFIG_FILES([
+  po/Makefile.in
   Makefile
   libexif.spec
   libexif/Makefile
@@ -220,7 +314,7 @@ AC_CONFIG_FILES([  po/Makefile.in
   doc/Doxyfile-internals
   libexif.pc
   libexif-uninstalled.pc
-  binary/Makefile
+  binary-dist/Makefile
   contrib/Makefile
   contrib/examples/Makefile
 ])

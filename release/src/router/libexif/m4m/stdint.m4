@@ -1,15 +1,10 @@
 dnl AC_NEED_STDINT_H ( HEADER-TO-GENERATE )
-dnl Copyright 2001-2002 by Dan Fandrich <dan@coneharvesters.com>
-dnl This file may be copied and used freely without restrictions.  No warranty
-dnl is expressed or implied.
 dnl
 dnl Look for a header file that defines size-specific integer types like the
 dnl ones recommended to be in stdint.h in the C99 standard (e.g. uint32_t).
-dnl This is a dumbed-down version of the macro of the same name in the file
-dnl ac_need_stdint_h.m4 which is part of the ac-archive, available at
-dnl <URL:http://ac-archive.sourceforge.net/> (also, another macro
-dnl AC_CREATE_STDINT_H by the same author).  This version is not as smart,
-dnl but works on older autoconf versions and has a different license.
+dnl
+dnl Copyright (C) 2001-2021 Dan Fandrich <dan@coneharvesters.com>, et. al.
+dnl SPDX-License-Identifier: LGPL-2.0-or-later
 
 dnl AX_CHECK_DEFINED_TYPE ( TYPE, FILE, ACTION-IF-FOUND, ACTION-IF-NOT-FOUND )
 dnl This is similar to _AC_CHECK_TYPE_NEW (a.k.a. new syntax version of
@@ -377,7 +372,7 @@ echo "" >>$ac_stdint
   cat >>$ac_stdint <<STDINT_EOF
 /* .................... detections part ............................ */
 
-/* whether we need to define bitspecific types from compiler base types */
+/* whether we need to define bit-specific types from compiler base types */
 #ifndef _STDINT_HEADER_INTPTR
 #ifndef _STDINT_HEADER_UINT32
 #ifndef _STDINT_HEADER_U_INT32
@@ -474,7 +469,7 @@ typedef u_int32_t uint32_t;
 #endif
 
 #ifdef _STDINT_NEED_INT_MODEL_T
-/* we must guess all the basic types. Apart from byte-adressable system, */
+/* we must guess all the basic types. Apart from byte-addressable system, */
 /* there a few 32-bit-only dsp-systems that we guard with BYTE_MODEL 8-} */
 /* (btw, those nibble-addressable systems are way off, or so we assume) */
 
@@ -609,7 +604,7 @@ typedef unsigned long uintmax_t;
 #define __intptr_t_defined
 /* we encourage using "long" to store pointer values, never use "int" ! */
 #if   _STDINT_LONG_MODEL+0 == 242 || _STDINT_LONG_MODEL+0 == 484
-typedef  unsinged int   uintptr_t;
+typedef  unsigned int   uintptr_t;
 typedef           int    intptr_t;
 #elif _STDINT_LONG_MODEL+0 == 244 || _STDINT_LONG_MODEL+0 == 444
 typedef  unsigned long  uintptr_t;
@@ -658,11 +653,11 @@ typedef           long   intptr_t;
 #  define UINTMAX_C(c)  c ## ULL
 # endif
 
-  /* literalnumbers */
+  /* literal numbers */
 #endif
 #endif
 
-/* These limits are merily those of a two complement byte-oriented system */
+/* These limits are merely those of a twos-complement byte-oriented system */
 
 /* Minimum of signed integral types.  */
 # define INT8_MIN               (-128)

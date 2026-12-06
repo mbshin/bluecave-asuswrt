@@ -16,10 +16,12 @@
  * License along with this library; if not, write to the
  * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
  * Boston, MA  02110-1301  USA.
+ *
+ * SPDX-License-Identifier: LGPL-2.0-or-later
  */
 
-#ifndef __EXIF_MNOTE_DATA_PRIV_H__
-#define __EXIF_MNOTE_DATA_PRIV_H__
+#ifndef LIBEXIF_EXIF_MNOTE_DATA_PRIV_H
+#define LIBEXIF_EXIF_MNOTE_DATA_PRIV_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,10 +31,13 @@ extern "C" {
 #include <libexif/exif-byte-order.h>
 #include <libexif/exif-log.h>
 
+/*! \internal */
 typedef struct _ExifMnoteDataMethods ExifMnoteDataMethods;
+
+/*! \internal */
 struct _ExifMnoteDataMethods {
 
-	/* Live cycle */
+	/* Life cycle */
 	void (* free) (ExifMnoteData *);
 
 	/* Modification */
@@ -50,8 +55,10 @@ struct _ExifMnoteDataMethods {
 	char * (* get_value)             (ExifMnoteData *, unsigned int, char *val, unsigned int maxlen);
 };
 
+/*! \internal */
 typedef struct _ExifMnoteDataPriv ExifMnoteDataPriv;
 
+/*! \internal */
 struct _ExifMnoteData 
 {
 	ExifMnoteDataPriv *priv;
@@ -65,12 +72,17 @@ struct _ExifMnoteData
 	ExifMem *mem;
 };
 
+/*! \internal */
 void exif_mnote_data_construct      (ExifMnoteData *, ExifMem *mem);
+
+/*! \internal */
 void exif_mnote_data_set_byte_order (ExifMnoteData *, ExifByteOrder);
+
+/*! \internal */
 void exif_mnote_data_set_offset     (ExifMnoteData *, unsigned int);
 
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */
 
-#endif /* __EXIF_MNOTE_PRIV_H__ */
+#endif /* !defined(LIBEXIF_EXIF_MNOTE_DATA_PRIV_H) */
