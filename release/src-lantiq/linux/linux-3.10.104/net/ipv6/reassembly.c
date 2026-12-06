@@ -59,6 +59,7 @@
 #include <net/addrconf.h>
 #include <net/inet_frag.h>
 #include <net/inet_ecn.h>
+#include <net/xfrm.h>
 
 struct ip6frag_skb_cb
 {
@@ -282,6 +283,10 @@ static int ip6_frag_queue(struct frag_queue *fq, struct sk_buff *skb,
 
 	if (pskb_trim_rcsum(skb, end - offset))
 		goto err;
+
+	/* The reassembled skb keeps the first fragment's secpath. */
+	if (fq->q.fragments_tail && !secpath_equal(fq->q.fragments_tail, skb))
+		goto discard_fq;
 
 	/* An IP fragment is never a GSO packet, but an untrusted source
 	 * (virtio_net_hdr) may have attached GSO metadata to it. Do not let

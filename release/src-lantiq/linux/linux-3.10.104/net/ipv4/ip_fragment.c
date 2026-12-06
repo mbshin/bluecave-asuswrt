@@ -48,6 +48,7 @@
 #include <linux/inet.h>
 #include <linux/netfilter_ipv4.h>
 #include <net/inet_ecn.h>
+#include <net/xfrm.h>
 
 /* NOTE. Logic of IP defragmentation is parallel to corresponding IPv6
  * code now. If you change something here, _PLEASE_ update ipv6/reassembly.c
@@ -392,6 +393,13 @@ static int ip_frag_queue(struct ipq *qp, struct sk_buff *skb)
 	err = pskb_trim_rcsum(skb, end - offset);
 	if (err)
 		goto err;
+
+	/* The reassembled skb keeps the first fragment's secpath. */
+	if (qp->q.fragments_tail && !secpath_equal(qp->q.fragments_tail, skb)) {
+		ipq_kill(qp);
+		err = -EINVAL;
+		goto err;
+	}
 
 	/* An IP fragment is never a GSO packet, but an untrusted source
 	 * (virtio_net_hdr) may have attached GSO metadata to it. Do not let

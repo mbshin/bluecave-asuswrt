@@ -49,6 +49,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <net/netfilter/ipv6/nf_defrag_ipv6.h>
+#include <net/xfrm.h>
 
 
 struct nf_ct_frag6_skb_cb
@@ -276,6 +277,10 @@ static int nf_ct_frag6_queue(struct frag_queue *fq, struct sk_buff *skb,
 		pr_debug("Can't trim\n");
 		goto err;
 	}
+
+	/* The reassembled skb keeps the first fragment's secpath. */
+	if (fq->q.fragments_tail && !secpath_equal(fq->q.fragments_tail, skb))
+		goto discard_fq;
 
 	/* An IP fragment is never a GSO packet, but an untrusted source
 	 * (virtio_net_hdr) may have attached GSO metadata to it. Do not let
