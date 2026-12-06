@@ -1511,6 +1511,8 @@ revalidate:
 				/* for other entry, the real offset in
 				 * the buf has to be tuned accordingly.
 				 */
+				if (i + EXT4_DIR_REC_LEN(1) > extra_size)
+					break;
 				de = (struct ext4_dir_entry_2 *)
 					(dir_buf + i - extra_offset);
 				/* It's too expensive to do a full
@@ -1553,11 +1555,21 @@ revalidate:
 				continue;
 			}
 
+			/*
+			 * de lives at dir_buf + f_pos - extra_offset, within
+			 * the kmalloc(inline_size) buffer.  Make sure its
+			 * header fits before ext4_check_dir_entry()
+			 * dereferences de->rec_len.
+			 */
+			if (filp->f_pos + EXT4_DIR_REC_LEN(1) > extra_size) {
+				ret = stored;
+				goto out;
+			}
 			de = (struct ext4_dir_entry_2 *)
 				(dir_buf + filp->f_pos - extra_offset);
 			if (ext4_check_dir_entry(inode, filp, de,
 						 iloc.bh, dir_buf,
-						 extra_size, filp->f_pos)) {
+						 inline_size, filp->f_pos)) {
 				ret = stored;
 				goto out;
 			}
