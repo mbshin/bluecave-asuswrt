@@ -768,7 +768,17 @@ int ext4_write_inline_data_end(struct inode *inode, loff_t pos, unsigned len,
 	}
 
 	down_write(&EXT4_I(inode)->xattr_sem);
-	BUG_ON(!ext4_has_inline_data(inode));
+	/*
+	 * We could have raced with ext4_page_mkwrite() converting the
+	 * inode and clearing the inline data flag; write nothing so that
+	 * the caller retries the whole write through the block path.
+	 */
+	if (unlikely(!ext4_has_inline_data(inode))) {
+		up_write(&EXT4_I(inode)->xattr_sem);
+		brelse(iloc.bh);
+		copied = 0;
+		goto out;
+	}
 
 	kaddr = kmap_atomic(page);
 	ext4_write_inline_data(inode, &iloc, kaddr, pos, len);
