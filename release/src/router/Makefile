@@ -2088,6 +2088,7 @@ endif
 		lib/librt.so.0 lib/librt-0.9.33.2.so usr/lib/libstdc++.so.6 ; do \
 		[ -f $(TARGETDIR)/$$f ] && [ ! -L $(TARGETDIR)/$$f ] || continue ; \
 		echo "strip $$f" ; \
+		chmod u+w $(TARGETDIR)/$$f || exit 1 ; \
 		$(CROSS_COMPILE)strip --strip-unneeded $(TARGETDIR)/$$f || exit 1 ; \
 	done
 endif
