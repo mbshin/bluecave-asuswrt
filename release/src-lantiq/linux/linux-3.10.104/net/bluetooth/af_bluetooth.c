@@ -149,14 +149,23 @@ void bt_sock_unlink(struct bt_sock_list *l, struct sock *sk)
 }
 EXPORT_SYMBOL(bt_sock_unlink);
 
+/* Protects the accept_q lists of all Bluetooth sockets and the parent
+ * pointers of their entries. A single lock instead of upstream's
+ * per-socket accept_q_lock keeps struct bt_sock unchanged.
+ */
+static DEFINE_SPINLOCK(bt_accept_q_lock);
+
 void bt_accept_enqueue(struct sock *parent, struct sock *sk)
 {
 	BT_DBG("parent %p, sk %p", parent, sk);
 
 	sock_hold(sk);
+
+	spin_lock_bh(&bt_accept_q_lock);
 	list_add_tail(&bt_sk(sk)->accept_q, &bt_sk(parent)->accept_q);
 	bt_sk(sk)->parent = parent;
 	parent->sk_ack_backlog++;
+	spin_unlock_bh(&bt_accept_q_lock);
 }
 EXPORT_SYMBOL(bt_accept_enqueue);
 
@@ -164,29 +173,74 @@ void bt_accept_unlink(struct sock *sk)
 {
 	BT_DBG("sk %p state %d", sk, sk->sk_state);
 
+	spin_lock_bh(&bt_accept_q_lock);
 	list_del_init(&bt_sk(sk)->accept_q);
 	bt_sk(sk)->parent->sk_ack_backlog--;
 	bt_sk(sk)->parent = NULL;
+	spin_unlock_bh(&bt_accept_q_lock);
+
 	sock_put(sk);
 }
 EXPORT_SYMBOL(bt_accept_unlink);
 
+/* Return the entry after sk (or the first one if sk is NULL) in parent's
+ * accept queue with a temporary reference, since the queue is also
+ * modified from child teardown paths.
+ */
+static struct sock *bt_accept_get(struct sock *parent, struct sock *sk)
+{
+	struct bt_sock *bt = bt_sk(parent);
+	struct sock *next = NULL;
+
+	spin_lock_bh(&bt_accept_q_lock);
+
+	if (sk) {
+		if (bt_sk(sk)->parent != parent)
+			goto out;
+
+		if (!list_is_last(&bt_sk(sk)->accept_q, &bt->accept_q)) {
+			next = &list_entry(bt_sk(sk)->accept_q.next,
+					   struct bt_sock, accept_q)->sk;
+			sock_hold(next);
+		}
+	} else if (!list_empty(&bt->accept_q)) {
+		next = &list_first_entry(&bt->accept_q,
+					 struct bt_sock, accept_q)->sk;
+		sock_hold(next);
+	}
+
+out:
+	spin_unlock_bh(&bt_accept_q_lock);
+	return next;
+}
+
 struct sock *bt_accept_dequeue(struct sock *parent, struct socket *newsock)
 {
-	struct list_head *p, *n;
-	struct sock *sk;
+	struct sock *sk, *next;
 
 	BT_DBG("parent %p", parent);
 
-	list_for_each_safe(p, n, &bt_sk(parent)->accept_q) {
-		sk = (struct sock *) list_entry(p, struct bt_sock, accept_q);
-
+restart:
+	for (sk = bt_accept_get(parent, NULL); sk; sk = next) {
 		lock_sock(sk);
+
+		/* Check sk has not already been unlinked via
+		 * bt_accept_unlink() due to serialisation caused by sk locking
+		 */
+		if (bt_sk(sk)->parent != parent) {
+			BT_DBG("sk %p, already unlinked", sk);
+			release_sock(sk);
+			sock_put(sk);
+			goto restart;
+		}
+
+		next = bt_accept_get(parent, sk);
 
 		/* FIXME: Is this check still needed */
 		if (sk->sk_state == BT_CLOSED) {
 			release_sock(sk);
 			bt_accept_unlink(sk);
+			sock_put(sk);
 			continue;
 		}
 
@@ -197,10 +251,14 @@ struct sock *bt_accept_dequeue(struct sock *parent, struct socket *newsock)
 				sock_graft(sk, newsock);
 
 			release_sock(sk);
+			sock_put(sk);
+			if (next)
+				sock_put(next);
 			return sk;
 		}
 
 		release_sock(sk);
+		sock_put(sk);
 	}
 
 	return NULL;
@@ -381,18 +439,23 @@ EXPORT_SYMBOL(bt_sock_stream_recvmsg);
 
 static inline unsigned int bt_accept_poll(struct sock *parent)
 {
-	struct list_head *p, *n;
+	struct bt_sock *s;
 	struct sock *sk;
+	unsigned int mask = 0;
 
-	list_for_each_safe(p, n, &bt_sk(parent)->accept_q) {
-		sk = (struct sock *) list_entry(p, struct bt_sock, accept_q);
+	spin_lock_bh(&bt_accept_q_lock);
+	list_for_each_entry(s, &bt_sk(parent)->accept_q, accept_q) {
+		sk = (struct sock *)s;
 		if (sk->sk_state == BT_CONNECTED ||
 		    (test_bit(BT_SK_DEFER_SETUP, &bt_sk(parent)->flags) &&
-		     sk->sk_state == BT_CONNECT2))
-			return POLLIN | POLLRDNORM;
+		     sk->sk_state == BT_CONNECT2)) {
+			mask = POLLIN | POLLRDNORM;
+			break;
+		}
 	}
+	spin_unlock_bh(&bt_accept_q_lock);
 
-	return 0;
+	return mask;
 }
 
 unsigned int bt_sock_poll(struct file *file, struct socket *sock,
