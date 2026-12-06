@@ -113,10 +113,24 @@ static void free_argv(void) {
 		free(newargv[i]);
 }
 
+struct xt_param_buf {
+	char	buffer[1024];
+	int	len;
+};
+
+static void add_param(struct xt_param_buf *param, const char *curchar)
+{
+	param->buffer[param->len++] = *curchar;
+	if (param->len >= sizeof(param->buffer))
+		xtables_error(PARAMETER_PROBLEM,
+			      "Parameter too long!");
+}
+
 static void add_param_to_argv(char *parsestart)
 {
-	int quote_open = 0, escaped = 0, param_len = 0;
-	char param_buffer[1024], *curchar;
+	int quote_open = 0, escaped = 0;
+	struct xt_param_buf param = {};
+	char *curchar;
 
 	/* After fighting with strtok enough, here's now
 	 * a 'real' parser. According to Rusty I'm now no
@@ -125,7 +139,7 @@ static void add_param_to_argv(char *parsestart)
 	for (curchar = parsestart; *curchar; curchar++) {
 		if (quote_open) {
 			if (escaped) {
-				param_buffer[param_len++] = *curchar;
+				add_param(&param, curchar);
 				escaped = 0;
 				continue;
 			} else if (*curchar == '\\') {
@@ -135,7 +149,7 @@ static void add_param_to_argv(char *parsestart)
 				quote_open = 0;
 				*curchar = ' ';
 			} else {
-				param_buffer[param_len++] = *curchar;
+				add_param(&param, curchar);
 				continue;
 			}
 		} else {
@@ -148,31 +162,27 @@ static void add_param_to_argv(char *parsestart)
 		if (*curchar == ' '
 		    || *curchar == '\t'
 		    || * curchar == '\n') {
-			if (!param_len) {
+			if (!param.len) {
 				/* two spaces? */
 				continue;
 			}
 
-			param_buffer[param_len] = '\0';
+			param.buffer[param.len] = '\0';
 
 			/* check if table name specified */
-			if (!strncmp(param_buffer, "-t", 2)
-			    || !strncmp(param_buffer, "--table", 8)) {
+			if (!strncmp(param.buffer, "-t", 2)
+			    || !strncmp(param.buffer, "--table", 8)) {
 				xtables_error(PARAMETER_PROBLEM,
 				"The -t option (seen in line %u) cannot be "
 				"used in iptables-restore.\n", line);
 				exit(1);
 			}
 
-			add_argv(param_buffer);
-			param_len = 0;
+			add_argv(param.buffer);
+			param.len = 0;
 		} else {
 			/* regular character, copy to buffer */
-			param_buffer[param_len++] = *curchar;
-
-			if (param_len >= sizeof(param_buffer))
-				xtables_error(PARAMETER_PROBLEM,
-				   "Parameter too long!");
+			add_param(&param, curchar);
 		}
 	}
 }
