@@ -1893,6 +1893,8 @@ static void cifs_setsize(struct inode *inode, loff_t offset)
 	i_size_write(inode, offset);
 	spin_unlock(&inode->i_lock);
 
+	if (offset > oldsize)
+		pagecache_isize_extended(inode, oldsize, offset);
 	truncate_pagecache(inode, oldsize, offset);
 }
 
