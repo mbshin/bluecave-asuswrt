@@ -4310,6 +4310,13 @@ got_allocated_blocks:
 					     EXT4_STATE_DIO_UNWRITTEN);
 	}
 
+	/*
+	 * Gracefully handle out of space conditions. If the filesystem
+	 * is inconsistent, we'll just leak allocated blocks to avoid
+	 * causing even more damage.
+	 */
+	if (err && free_on_err && err != -EDQUOT && err != -ENOSPC)
+		goto out2;
 	if (err && free_on_err) {
 		int fb_flags = flags & EXT4_GET_BLOCKS_DELALLOC_RESERVE ?
 			EXT4_FREE_BLOCKS_NO_QUOT_UPDATE : 0;
