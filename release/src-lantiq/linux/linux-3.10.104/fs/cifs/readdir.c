@@ -598,6 +598,11 @@ find_cifs_entry(const unsigned int xid, struct cifs_tcon *tcon,
 				cifs_buf_release(cfile->srch_inf.
 						ntwrk_buf_start);
 			cfile->srch_inf.ntwrk_buf_start = NULL;
+			cfile->srch_inf.srch_entries_start = NULL;
+			cfile->srch_inf.last_entry = NULL;
+			cfile->srch_inf.presume_name = NULL;
+			cfile->srch_inf.resume_name_len = 0;
+			cfile->srch_inf.resume_key = 0;
 		}
 		rc = initiate_cifs_search(xid, file);
 		if (rc) {
