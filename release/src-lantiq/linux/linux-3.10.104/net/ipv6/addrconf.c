@@ -843,6 +843,16 @@ ipv6_add_addr(struct inet6_dev *idev, const struct in6_addr *addr, int pfxlen,
 		goto out2;
 	}
 
+	/* Hold idev->lock across hash and device-list publication so that
+	 * addrconf_ifdown() cannot mark the device dead in between.
+	 */
+	write_lock(&idev->lock);
+	if (idev->dead) {
+		write_unlock(&idev->lock);
+		err = -ENODEV;
+		goto out2;
+	}
+
 	spin_lock(&addrconf_hash_lock);
 
 	/* Ignore adding duplicate addresses on an interface */
@@ -891,7 +901,6 @@ ipv6_add_addr(struct inet6_dev *idev, const struct in6_addr *addr, int pfxlen,
 	hlist_add_head_rcu(&ifa->addr_lst, &inet6_addr_lst[hash]);
 	spin_unlock(&addrconf_hash_lock);
 
-	write_lock(&idev->lock);
 	/* Add to inet6_dev unicast addr list. */
 	ipv6_link_dev_addr(idev, ifa);
 
@@ -917,6 +926,7 @@ out2:
 	return ifa;
 out:
 	spin_unlock(&addrconf_hash_lock);
+	write_unlock(&idev->lock);
 	goto out2;
 }
 
@@ -3081,7 +3091,9 @@ static int addrconf_ifdown(struct net_device *dev, int how)
 	 *	   Do not dev_put!
 	 */
 	if (how) {
+		write_lock_bh(&idev->lock);
 		idev->dead = 1;
+		write_unlock_bh(&idev->lock);
 
 		/* protected by rtnl_lock */
 		RCU_INIT_POINTER(dev->ip6_ptr, NULL);
