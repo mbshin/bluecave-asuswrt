@@ -5413,6 +5413,29 @@ void wave_monitor_check()
 }
 #endif
 
+#if defined(RTCONFIG_MDNS)
+/* Blue Cave NG: keep avahi (mDNS) running. Since AiCloud was removed (NG16),
+ * nothing restarts it after the USB-apps restart at boot stops it, so the
+ * node stopped announcing itself. Restart it after it has been missing for
+ * three checks in a row (a planned restart_mdns takes ~2 s). */
+static void mdns_check(void)
+{
+	static int missing = 0;
+
+	if (nvram_get_int("asus_mfg") == 1)
+		return;
+	if (pids("avahi-daemon")) {
+		missing = 0;
+		return;
+	}
+	if (++missing < 3)
+		return;
+	missing = 0;
+	logmessage("watchdog", "avahi-daemon is not running, restarting mDNS");
+	start_mdns();
+}
+#endif
+
 void dnsmasq_check()
 {
 	if (!pids("dnsmasq")) {
@@ -7592,6 +7615,9 @@ wdp:
 	smartdns_check();
 #endif
 	dnsmasq_check();
+#if defined(RTCONFIG_MDNS)
+	mdns_check();
+#endif
 #ifdef RTCONFIG_DNSPRIVACY
 	stubby_check();
 #endif
