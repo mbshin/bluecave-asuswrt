@@ -2012,6 +2012,17 @@ void start_lan(void)
 	/* Blue Cave NG: kernel/network sysctl hardening (all modes) */
 	harden_sysctls();
 
+	/* Blue Cave NG: in AP/repeater/media bridge/AiMesh node mode nothing
+	 * filters bridged traffic with iptables/ip6tables (start_wan() turns
+	 * bridge netfilter off in router mode, but returns early here), so
+	 * don't run bridged frames through inet netfilter and conntrack.
+	 * The bridge and br_netfilter are built in, the files always exist.
+	 */
+	if (!is_routing_enabled()) {
+		f_write_string("/proc/sys/net/bridge/bridge-nf-call-iptables", "0", 0, 0);
+		f_write_string("/proc/sys/net/bridge/bridge-nf-call-ip6tables", "0", 0, 0);
+	}
+
 	if (sw_mode() == SW_MODE_REPEATER
 #if defined(RTCONFIG_BCMWL6) && defined(RTCONFIG_PROXYSTA)
 		|| psr_mode() || mediabridge_mode()
