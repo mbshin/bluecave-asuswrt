@@ -4649,6 +4649,7 @@ endif
 libid3tag/stamp-h1: zlib
 	cd libid3tag && \
 	touch NEWS && touch AUTHORS && touch ChangeLog && autoreconf -i -f && \
+	sleep 1 && touch compat.c frametype.c genre.dat && \
 	CFLAGS="-Os -Wall $(EXTRACFLAGS) -ffunction-sections -fdata-sections" CPPFLAGS="-I$(TOP)/zlib" \
 	LDFLAGS="-L$(TOP)/zlib -fPIC -ffunction-sections -fdata-sections -Wl,--gc-sections" \
 	$(CONFIGURE) --enable-shared --enable-static --prefix='' \
