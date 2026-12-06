@@ -61,7 +61,8 @@
 #define MAX_PORTS 8
 
 static int ports[MAX_PORTS];
-static int num_ports = 0;
+static int num_ports = 0;	/* helpers registered */
+static unsigned int ports_c;	/* ports given as module parameter */
 
 static int max_outstanding = 8;
 static unsigned int setup_timeout =100; //300;
@@ -70,6 +71,13 @@ static unsigned int setup_timeout =100; //300;
 MODULE_AUTHOR("Tom Marshall <tmarshall@real.com>");
 MODULE_DESCRIPTION("RTSP connection tracking module");
 MODULE_LICENSE("GPL");
+
+module_param_array(ports, int, &ports_c, 0400);
+MODULE_PARM_DESC(ports, "port numbers of RTSP servers");
+module_param(max_outstanding, int, 0400);
+MODULE_PARM_DESC(max_outstanding, "max number of outstanding SETUP requests per RTSP session");
+module_param(setup_timeout, uint, 0400);
+MODULE_PARM_DESC(setup_timeout, "timeout on for unestablished data channels");
 
 #ifdef MODULE_PARM
 
@@ -110,6 +118,7 @@ void (*nf_nat_rtsp_hook_expectfn)(struct nf_conn *ct, struct nf_conntrack_expect
 extern void nf_ct_expect_insert_rtcp (struct nf_conntrack_expect *exp) ;
 
 EXPORT_SYMBOL_GPL(nf_nat_rtsp_hook);
+EXPORT_SYMBOL_GPL(nf_nat_rtsp_hook_expectfn);
 
 
 /*** default port list was here in the masq code: 554, 3030, 4040 ***/
