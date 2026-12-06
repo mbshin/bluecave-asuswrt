@@ -2079,6 +2079,17 @@ endif
 	install -D rom_lantiq/opt/lantiq/lib/libfapiwave.so $(TARGETDIR)/usr/lib/
 	install -D rom_lantiq/etc/rc.d/wlan_discover $(TARGETDIR)/sbin/wlan_discover
 	mkdir $(TARGETDIR)/rom/etc/; cp -Rf rom_lantiq/etc/udev $(TARGETDIR)/rom/etc/
+	# NG: the prebuilt uClibc and toolchain libraries come with debug info
+	# (libc.so.0 2.6 MB) and nothing strips them here (OPTIMIZE_SHARED_LIBS
+	# skips both the generic strip and libfoo.pl on Lantiq). --strip-unneeded
+	# drops .debug_* and .symtab only; .dynsym/.dynamic stay as they are.
+	@for f in lib/ld-uClibc.so.0 lib/libc.so.0 lib/libpthread.so.0 lib/libm.so.0 \
+		lib/libdl.so.0 lib/libcrypt.so.0 lib/libnsl.so.0 lib/libutil.so.0 \
+		lib/librt.so.0 lib/librt-0.9.33.2.so usr/lib/libstdc++.so.6 ; do \
+		[ -f $(TARGETDIR)/$$f ] && [ ! -L $(TARGETDIR)/$$f ] || continue ; \
+		echo "strip $$f" ; \
+		$(CROSS_COMPILE)strip --strip-unneeded $(TARGETDIR)/$$f || exit 1 ; \
+	done
 endif
 ifeq ($(RTCONFIG_ALPINE),y)
 	install -D qsr10g_image/qsr10g-pcie.ko $(TARGETDIR)/lib/firmware/qsr10g-pcie.ko
