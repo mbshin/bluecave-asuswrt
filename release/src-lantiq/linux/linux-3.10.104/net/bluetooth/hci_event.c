@@ -1071,6 +1071,55 @@ static void hci_cc_write_remote_amp_assoc(struct hci_dev *hdev,
 	amp_write_rem_assoc_continue(hdev, rp->phy_handle);
 }
 
+static void hci_cc_read_enc_key_size(struct hci_dev *hdev,
+				     struct sk_buff *skb)
+{
+	struct hci_rp_read_enc_key_size *rp = (void *) skb->data;
+	struct hci_conn *conn;
+	u16 handle;
+
+	if (skb->len < sizeof(*rp)) {
+		BT_ERR("%s invalid HCI Read Encryption Key Size response",
+		       hdev->name);
+		return;
+	}
+
+	BT_DBG("%s status 0x%2.2x", hdev->name, rp->status);
+
+	handle = __le16_to_cpu(rp->handle);
+
+	hci_dev_lock(hdev);
+
+	conn = hci_conn_hash_lookup_handle(hdev, handle);
+	if (!conn)
+		goto unlock;
+
+	/* If we fail to read the encryption key size, assume maximum
+	 * (which is the same we do also when this HCI command isn't
+	 * supported.
+	 */
+	if (rp->status) {
+		BT_ERR("%s failed to read key size for handle %u", hdev->name,
+		       handle);
+		conn->enc_key_size = HCI_LINK_KEY_SIZE;
+	} else {
+		conn->enc_key_size = rp->key_size;
+	}
+
+	if (conn->state == BT_CONFIG) {
+		conn->state = BT_CONNECTED;
+		hci_proto_connect_cfm(conn, 0);
+		hci_conn_drop(conn);
+	} else {
+		u8 encrypt = (conn->link_mode & HCI_LM_ENCRYPT) ? 0x01 : 0x00;
+
+		hci_encrypt_cfm(conn, 0, encrypt);
+	}
+
+unlock:
+	hci_dev_unlock(hdev);
+}
+
 static void hci_cs_inquiry(struct hci_dev *hdev, __u8 status)
 {
 	BT_DBG("%s status 0x%2.2x", hdev->name, status);
@@ -2020,6 +2069,34 @@ static void hci_encrypt_change_evt(struct hci_dev *hdev, struct sk_buff *skb)
 			goto unlock;
 		}
 
+		/* Try reading the encryption key size for encrypted ACL
+		 * links. The upper layers are notified once it is known
+		 * (hci_cc_read_enc_key_size).
+		 */
+		if (!ev->status && ev->encrypt && conn->type == ACL_LINK) {
+			struct hci_cp_read_enc_key_size cp;
+
+			/* Only send HCI_Read_Encryption_Key_Size if the
+			 * controller really supports it. If it doesn't,
+			 * assume the default size (16).
+			 */
+			if (!(hdev->commands[20] & 0x10)) {
+				conn->enc_key_size = HCI_LINK_KEY_SIZE;
+				goto notify;
+			}
+
+			cp.handle = cpu_to_le16(conn->handle);
+			if (hci_send_cmd(hdev, HCI_OP_READ_ENC_KEY_SIZE,
+					 sizeof(cp), &cp)) {
+				BT_ERR("Sending HCI Read Encryption Key Size failed");
+				conn->enc_key_size = HCI_LINK_KEY_SIZE;
+				goto notify;
+			}
+
+			goto unlock;
+		}
+
+notify:
 		if (conn->state == BT_CONFIG) {
 			if (!ev->status)
 				conn->state = BT_CONNECTED;
@@ -2244,6 +2321,10 @@ static void hci_cmd_complete_evt(struct hci_dev *hdev, struct sk_buff *skb)
 
 	case HCI_OP_READ_FLOW_CONTROL_MODE:
 		hci_cc_read_flow_control_mode(hdev, skb);
+		break;
+
+	case HCI_OP_READ_ENC_KEY_SIZE:
+		hci_cc_read_enc_key_size(hdev, skb);
 		break;
 
 	case HCI_OP_READ_LOCAL_AMP_INFO:
