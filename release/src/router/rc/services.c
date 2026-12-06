@@ -4861,6 +4861,7 @@ stop_telnetd(void)
 #if defined(RTCONFIG_SMARTDNS)
 void start_smartdns(void)
 {
+	int verify;
 	FILE *fp;
 	char *smartdns_argv[] = { "smartdns", "-c", "/etc/smartdns.conf", "-p", "/tmp/smartdns.pid", "-f", NULL };
 	pid_t pid;
@@ -4960,6 +4961,13 @@ void start_smartdns(void)
 		}
 #endif
 	}
+	/* NG19: check DoT/DoH server certificates once the clock is set (before
+	 * that every certificate looks not yet valid, and NTP itself may need
+	 * this resolver); ntp.c restarts smartdns at the first sync.
+	 * nvram ng_smartdns_verify=0 restores the stock -no-check-certificate. */
+	verify = nvram_match("ntp_ready", "1") && !nvram_match("ng_smartdns_verify", "0");
+	if (verify)
+		fprintf(fp, "ca-file /rom/etc/ssl/certs/ca-certificates.crt\n");
 	for(i = 1; i <= nvram_get_int("smartdns_num"); i++){
 		char *ss = NULL, *sp = NULL, *st = NULL;
 		snprintf(prefix, sizeof(prefix), "_%d", i);
@@ -4973,9 +4981,9 @@ void start_smartdns(void)
 		else if(!strcmp(st, "TCP"))
 			fprintf(fp, "server-tcp %s:%s -group master\n", ss, sp);
 		else if(!strcmp(st, "TLS"))
-			fprintf(fp, "server-tls %s:%s -group master -no-check-certificate\n", ss, sp);
+			fprintf(fp, "server-tls %s:%s -group master%s\n", ss, sp, verify ? "" : " -no-check-certificate");
 		else if(!strcmp(st, "HTTPS"))
-			fprintf(fp, "server-https %s -group master -no-check-certificate\n", ss);
+			fprintf(fp, "server-https %s -group master%s\n", ss, verify ? "" : " -no-check-certificate");
 	}
 	for (unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; unit++) {
 		char *wan_xdns;

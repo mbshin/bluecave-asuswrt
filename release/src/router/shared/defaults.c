@@ -1367,6 +1367,9 @@ struct nvram_tuple router_defaults[] = {
 	{ "ng_harden", "1", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
 	/* NG: router's own lookups via dnsmasq after the first NTP sync (rc/localdns.c), router mode; 0 turns it off */
 	{ "ng_local_resolver", "1", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
+#ifdef RTCONFIG_SMARTDNS
+	{ "ng_smartdns_verify", "1", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
+#endif
 	/* NG: DNS ad-blocking (rc/adblock.c), router mode */
 	{ "adblock_enable", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	/* 0: off 1: on */
 	{ "adblock_lists", "https://small.oisd.nl/dnsmasq2", CKN_STR2048, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },	/* "<url<url..." https only, max 8 */

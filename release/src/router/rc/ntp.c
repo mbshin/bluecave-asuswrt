@@ -86,6 +86,10 @@ static void ntp_service()
 #endif
 		adblock_check();	/* blocklist download over TLS */
 		ng_resolvconf();	/* router lookups via dnsmasq from now on */
+#ifdef RTCONFIG_SMARTDNS
+		if (nvram_match("smartdns_enable", "1"))
+			notify_rc("restart_smartdns");	/* now DoT/DoH certificates can be checked */
+#endif
 #ifdef RTCONFIG_DISK_MONITOR
 		notify_rc("restart_diskmon");
 #endif
