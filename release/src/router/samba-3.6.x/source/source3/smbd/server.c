@@ -585,7 +585,7 @@ static void smbd_accept_connection(struct tevent_context *ev,
 
 	smbd_set_server_fd(-1);
 
-	if (pid != 0) {
+	if (pid > 0) {
 		add_child_pid(pid);
 	}
 

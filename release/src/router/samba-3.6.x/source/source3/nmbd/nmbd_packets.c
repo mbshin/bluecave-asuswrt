@@ -1060,6 +1060,19 @@ static struct subnet_record *find_subnet_for_dgram_browse_packet(struct packet_s
 }
 
 /****************************************************************************
+NG (CVE-2026-120376): host and local master announcements carry a comment
+at offset 31 of the announcement that process_host_announce() and
+process_local_master_announce() read up to its terminating NUL. Only pass
+them on when the fixed fields and that NUL are inside the datagram.
+****************************************************************************/
+
+static bool browse_announce_ok(const char *buf, int len)
+{
+	/* buf[0] is the command, the announcement starts at buf+1 */
+	return len > 1 + 31 && memchr(buf + 1 + 31, '\0', len - (1 + 31)) != NULL;
+}
+
+/****************************************************************************
 Dispatch a browse frame from port 138 to the correct processing function.
 ****************************************************************************/
 
@@ -1089,6 +1102,11 @@ mismatch with our scope (%s).\n", inet_ntoa(p->ip), scope, global_scope()));
 	switch (command) {
 		case ANN_HostAnnouncement:
 			debug_browse_data(buf, len);
+			if (!browse_announce_ok(buf, len)) {
+				DEBUG(3,("process_browse_packet: Discarding short announcement from IP %s.\n",
+					inet_ntoa(p->ip)));
+				break;
+			}
 			process_host_announce(subrec, p, buf+1);
 			break;
 		case ANN_DomainAnnouncement:
@@ -1097,6 +1115,11 @@ mismatch with our scope (%s).\n", inet_ntoa(p->ip), scope, global_scope()));
 			break;
 		case ANN_LocalMasterAnnouncement:
 			debug_browse_data(buf, len);
+			if (!browse_announce_ok(buf, len)) {
+				DEBUG(3,("process_browse_packet: Discarding short announcement from IP %s.\n",
+					inet_ntoa(p->ip)));
+				break;
+			}
 			process_local_master_announce(subrec, p, buf+1);
 			break;
 		case ANN_AnnouncementRequest:
