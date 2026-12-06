@@ -90,7 +90,7 @@ unsigned short dhcp6_reply(struct dhcp_context *context, int multicast_dest, int
   /* Mark these so we only match each at most once, to avoid tangled linked lists */
   for (vendor = daemon->dhcp_vendors; vendor; vendor = vendor->next)
     vendor->netid.next = &vendor->netid;
-  
+
   reset_counter();
   state.context = context;
   state.interface = interface;
@@ -226,7 +226,7 @@ static int dhcp6_maybe_relay(struct state *state, unsigned char *inbuff, size_t 
       if ((opt = opt6_find(opts, end, mopt, 1)) &&
 	  vendor->len == opt6_len(opt) &&
 	  memcmp(vendor->data, opt6_ptr(opt, 0), vendor->len) == 0 &&
-	  vendor->netid.next != &vendor->netid)
+	  vendor->netid.next == &vendor->netid)
 	{
 	  vendor->netid.next = state->tags;
 	  state->tags = &vendor->netid;
@@ -257,10 +257,10 @@ static int dhcp6_maybe_relay(struct state *state, unsigned char *inbuff, size_t 
 	      /* the packet data is unaligned, copy to aligned storage */
 	      memcpy(&align, inbuff + 2, IN6ADDRSZ); 
 
-	      /* RFC6221 para 4 says if link_address in encapulation
+	      /* RFC6221 para 4 says if link_address in encapsulation
 		 is zero, ignore it, and, by implication, use the link
 		 address of any enclosing encapsulation or, failing that
-		 of the arrival interface on the the server. */
+		 of the arrival interface on the server. */
 	      if (!dhcp6_maybe_relay(state, opt6_ptr(opt, 0), opt6_len(opt), client_addr,
 				     IN6_IS_ADDR_UNSPECIFIED(&align) ? link_address : &align, now))
 		return 0;
@@ -401,7 +401,8 @@ static int dhcp6_no_relay(struct state *state, int msg_type, unsigned char *inbu
 		continue;
 
 	      /* matching enterprise, no string match. */
-	      if (vendor->enterprise != 0 && vendor->len == 0)
+	      if (vendor->enterprise != 0 && vendor->len == 0 &&
+		  vendor->netid.next == &vendor->netid)
 		{
 		  vendor->netid.next = state->tags;
 		  state->tags = &vendor->netid;
@@ -420,7 +421,8 @@ static int dhcp6_no_relay(struct state *state, int msg_type, unsigned char *inbu
 	  for (enc_opt = opt6_user_vendor_first(opt6_ptr(opt, offset), enc_end);
 	       enc_opt; enc_opt = opt6_user_vendor_next(enc_opt, enc_end))
 	    for (i = 0; i <= (opt6_user_vendor_len(enc_opt) - vendor->len); i++)
-	      if (memcmp(vendor->data, opt6_user_vendor_ptr(enc_opt, i), vendor->len) == 0)
+	      if (memcmp(vendor->data, opt6_user_vendor_ptr(enc_opt, i), vendor->len) == 0 &&
+		  vendor->netid.next == &vendor->netid)
 		{
 		  vendor->netid.next = state->tags;
 		  state->tags = &vendor->netid;
@@ -504,7 +506,7 @@ static int dhcp6_no_relay(struct state *state, int msg_type, unsigned char *inbu
  
        state->fqdn_flags &= ~0x04;
 
-       if (len != 0 && len < 255)
+       if (len >= 1 && len < 255)
 	 {
 	   unsigned char *pp, *op = opt6_ptr(opt, 1);
 	   char *pq = daemon->dhcp_buff;
@@ -2227,6 +2229,10 @@ int relay_upstream6(int iface_index, ssize_t sz,
   o = new_opt6(OPTION6_RELAY_MSG);
   put_opt6(inbuff, sz);
   end_opt6(o);
+  
+  /* Adding the options above may have moved the packet buffer,
+     so find the header again before writing to it below. */
+  header = daemon->outpacket.iov_base;
   
   for (; relay; relay = relay->next)
     if (relay->iface_index != 0 && relay->iface_index == iface_index)
