@@ -106,6 +106,8 @@ static void fl_free_rcu(struct rcu_head *head)
 {
 	struct ip6_flowlabel *fl = container_of(head, struct ip6_flowlabel, rcu);
 
+	if (fl->share == IPV6_FL_S_PROCESS)
+		put_pid(fl->owner.pid);
 	kfree(fl->opt);
 	kfree(fl);
 }
@@ -113,8 +115,6 @@ static void fl_free_rcu(struct rcu_head *head)
 static void fl_free(struct ip6_flowlabel *fl)
 {
 	if (fl) {
-		if (fl->share == IPV6_FL_S_PROCESS)
-			put_pid(fl->owner.pid);
 		release_net(fl->fl_net);
 		call_rcu(&fl->rcu, fl_free_rcu);
 	}
