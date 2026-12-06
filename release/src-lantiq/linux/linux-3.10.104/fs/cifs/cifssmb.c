@@ -4375,6 +4375,18 @@ findFirstRetry:
 		/* BB remember to free buffer if error BB */
 		rc = validate_t2((struct smb_t2_rsp *)pSMBr);
 		if (rc == 0) {
+			unsigned int data_off, data_count;
+
+			data_off = le16_to_cpu(pSMBr->t2.DataOffset);
+			data_count = le16_to_cpu(pSMBr->t2.DataCount);
+			if (data_off + data_count > (unsigned int)bytes_returned) {
+				cifs_dbg(VFS, "%s: data area offset %u count %u past response length %d\n",
+					 __func__, data_off, data_count,
+					 bytes_returned);
+				rc = -EINVAL;
+			}
+		}
+		if (rc == 0) {
 			unsigned int lnoff;
 
 			if (pSMBr->hdr.Flags2 & SMBFLG2_UNICODE)
@@ -4503,7 +4515,18 @@ int CIFSFindNext(const unsigned int xid, struct cifs_tcon *tcon,
 			cifs_dbg(FYI, "FindNext returned = %d\n", rc);
 	} else {                /* decode response */
 		rc = validate_t2((struct smb_t2_rsp *)pSMBr);
+		if (rc == 0) {
+			unsigned int data_off, data_count;
 
+			data_off = le16_to_cpu(pSMBr->t2.DataOffset);
+			data_count = le16_to_cpu(pSMBr->t2.DataCount);
+			if (data_off + data_count > (unsigned int)bytes_returned) {
+				cifs_dbg(VFS, "%s: data area offset %u count %u past response length %d\n",
+					 __func__, data_off, data_count,
+					 bytes_returned);
+				rc = -EINVAL;
+			}
+		}
 		if (rc == 0) {
 			unsigned int lnoff;
 
