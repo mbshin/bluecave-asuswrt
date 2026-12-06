@@ -428,6 +428,15 @@ SendContainer(struct upnphttp *h, const char *objectID, int itemStart, int itemC
 			while( item != NULL )
 			{
 				int reverse=0;
+				/* Each sort key appends at most 13 bytes, and the
+				 * tail below adds up to 26 more: ignore further keys
+				 * instead of overflowing order/order2. */
+				if( strlen(order2) + 40 > sizeof(order2) ||
+				    strlen(order) + 40 > sizeof(order) )
+				{
+					DPRINTF(E_INFO, L_TIVO, "Too many SortOrder keys, ignoring the rest\n");
+					break;
+				}
 				if( *item == '!' )
 				{
 					reverse = 1;
@@ -526,6 +535,12 @@ SendContainer(struct upnphttp *h, const char *objectID, int itemStart, int itemC
 		item = strtok_r(filter, ",", &saveptr);
 		for( i=0; item != NULL; i++ )
 		{
+			/* " or " plus the longest clause below is 72 bytes */
+			if( strlen(myfilter) + 73 > sizeof(myfilter) )
+			{
+				DPRINTF(E_INFO, L_TIVO, "Too many Filter items, ignoring the rest\n");
+				break;
+			}
 			if( i )
 			{
 				strcat(myfilter, " or ");
