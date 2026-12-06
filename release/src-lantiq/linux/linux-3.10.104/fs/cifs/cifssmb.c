@@ -4402,18 +4402,19 @@ findFirstRetry:
 			psrch_inf->presume_name = NULL;
 			psrch_inf->resume_name_len = 0;
 			psrch_inf->resume_key = 0;
-			lnoff = le16_to_cpu(parms->LastNameOffset);
-			if (CIFSMaxBufSize < lnoff) {
-				cifs_dbg(VFS, "ignoring corrupt resume name\n");
-				psrch_inf->last_entry = NULL;
-				return rc;
-			}
-
-			psrch_inf->last_entry = psrch_inf->srch_entries_start +
-							lnoff;
-
 			if (pnetfid)
 				*pnetfid = parms->SearchHandle;
+			lnoff = le16_to_cpu(parms->LastNameOffset);
+			if (!psrch_inf->entries_in_buffer) {
+				psrch_inf->last_entry = NULL;
+			} else if (psrch_inf->srch_entries_start + lnoff >=
+				   psrch_inf->ntwrk_buf_start + bytes_returned) {
+				cifs_dbg(VFS, "ignoring corrupt resume name\n");
+				psrch_inf->last_entry = NULL;
+			} else {
+				psrch_inf->last_entry =
+					psrch_inf->srch_entries_start + lnoff;
+			}
 		} else {
 			cifs_buf_release(pSMB);
 		}
@@ -4536,7 +4537,10 @@ int CIFSFindNext(const unsigned int xid, struct cifs_tcon *tcon,
 			psrch_inf->resume_name_len = 0;
 			psrch_inf->resume_key = 0;
 			lnoff = le16_to_cpu(parms->LastNameOffset);
-			if (CIFSMaxBufSize < lnoff) {
+			if (!psrch_inf->entries_in_buffer) {
+				psrch_inf->last_entry = NULL;
+			} else if (psrch_inf->srch_entries_start + lnoff >=
+				   psrch_inf->ntwrk_buf_start + bytes_returned) {
 				cifs_dbg(VFS, "ignoring corrupt resume name\n");
 				psrch_inf->last_entry = NULL;
 				return rc;
