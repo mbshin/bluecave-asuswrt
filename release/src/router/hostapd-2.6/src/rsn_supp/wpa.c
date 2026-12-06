@@ -190,7 +190,12 @@ static int wpa_supplicant_get_pmk(struct wpa_sm *sm,
 		 * event before receiving this 1/4 message, so try to find a
 		 * matching PMKSA cache entry here. */
 		sm->cur_pmksa = pmksa_cache_get(sm->pmksa, src_addr, pmkid,
-						NULL);
+						sm->network_ctx);
+		/* Require AKMP match as well (upstream de5e73a03c34 passes
+		 * sm->key_mgmt as the akmp argument; 0 matches any) */
+		if (sm->cur_pmksa && sm->key_mgmt &&
+		    (unsigned int) sm->cur_pmksa->akmp != sm->key_mgmt)
+			sm->cur_pmksa = NULL;
 		if (sm->cur_pmksa) {
 			wpa_dbg(sm->ctx->msg_ctx, MSG_DEBUG,
 				"RSN: found matching PMKID from PMKSA cache");
