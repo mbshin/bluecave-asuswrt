@@ -356,6 +356,7 @@ extern void usb_serial_handle_dcd_change(struct usb_serial_port *usb_port,
 
 extern int usb_serial_bus_register(struct usb_serial_driver *device);
 extern void usb_serial_bus_deregister(struct usb_serial_driver *device);
+extern void usb_serial_bus_remove_new_id(struct usb_serial_driver *driver);
 
 extern struct usb_serial_driver usb_serial_generic_device;
 extern struct bus_type usb_serial_bus_type;
