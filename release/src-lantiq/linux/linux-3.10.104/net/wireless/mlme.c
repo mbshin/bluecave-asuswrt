@@ -277,6 +277,9 @@ int __cfg80211_mlme_auth(struct cfg80211_registered_device *rdev,
 	    ether_addr_equal(bssid, wdev->current_bss->pub.bssid))
 		return -EALREADY;
 
+	if (ether_addr_equal(bssid, dev->dev_addr))
+		return -EINVAL;
+
 	memset(&req, 0, sizeof(req));
 
 	req.ie = ie;
@@ -372,6 +375,9 @@ int __cfg80211_mlme_assoc(struct cfg80211_registered_device *rdev,
 	bool was_connected = false;
 
 	ASSERT_WDEV_LOCK(wdev);
+
+	if (ether_addr_equal(bssid, dev->dev_addr))
+		return -EINVAL;
 
 	if (wdev->current_bss && req->prev_bssid &&
 	    ether_addr_equal(wdev->current_bss->pub.bssid, req->prev_bssid)) {
