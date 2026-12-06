@@ -673,7 +673,8 @@ find_cifs_entry(const unsigned int xid, struct cifs_tcon *tcon,
 }
 
 static int cifs_filldir(char *find_entry, struct file *file, filldir_t filldir,
-		void *dirent, char *scratch_buf, unsigned int max_len)
+		void *dirent, char *scratch_buf, unsigned int max_len,
+		char *end_of_smb)
 {
 	struct cifsFileInfo *file_info = file->private_data;
 	struct super_block *sb = file->f_path.dentry->d_sb;
@@ -692,6 +693,11 @@ static int cifs_filldir(char *find_entry, struct file *file, filldir_t filldir,
 	if (de.namelen > max_len) {
 		cifs_dbg(VFS, "bad search response length %zd past smb end\n",
 			 de.namelen);
+		return -EINVAL;
+	}
+
+	if (de.name + de.namelen > end_of_smb) {
+		cifs_dbg(VFS, "search entry name extends past end of SMB\n");
 		return -EINVAL;
 	}
 
@@ -861,7 +867,7 @@ int cifs_readdir(struct file *file, void *direntry, filldir_t filldir)
 			 * check for that here?
 			 */
 			rc = cifs_filldir(current_entry, file, filldir,
-					  direntry, tmp_buf, max_len);
+					  direntry, tmp_buf, max_len, end_of_smb);
 			if (rc == -EOVERFLOW) {
 				rc = 0;
 				break;
