@@ -1459,9 +1459,12 @@ retry:
 	}
 	brelse(bh);
 out:
+	/* the in-inode xattrs moved: refresh the cached inline data offset */
+	if (ext4_has_inline_data(inode))
+		error = ext4_find_inline_data_nolock(inode);
 	ext4_clear_inode_state(inode, EXT4_STATE_NO_EXPAND);
 	up_write(&EXT4_I(inode)->xattr_sem);
-	return 0;
+	return error;
 
 cleanup:
 	kfree(b_entry_name);
