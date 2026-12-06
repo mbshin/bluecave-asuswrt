@@ -653,7 +653,7 @@ obj-$(RTCONFIG_BT_CONN) += zlib
 obj-$(RTCONFIG_BT_CONN) += glib-2.37.7
 obj-$(RTCONFIG_BT_CONN) += udev-173
 obj-$(RTCONFIG_BT_CONN) += libical-2.0.0
-obj-$(RTCONFIG_BT_CONN) += ncurses-6.0
+obj-$(RTCONFIG_BT_CONN) += ncurses-6.6
 obj-$(RTCONFIG_BT_CONN) += readline-6.2
 obj-$(RTCONFIG_BT_CONN) += bluez-5.41
 ifneq ($(RTCONFIG_LANTIQ),y)
@@ -2027,8 +2027,15 @@ ifeq ($(RTCONFIG_LANTIQ),y)
 	cd $(TARGETDIR)/usr/sbin && ln -sf qos_cli ./ifcfg
 	cd $(TARGETDIR)/usr/sbin && ln -sf qos_cli ./qcfg
 	cd $(TARGETDIR)/usr/sbin && ln -sf qos_cli ./classcfg
+ifeq ($(RTCONFIG_BT_CONN),y)
+	# NG18: no second ncurses (SDK 5.9). Its only user, beerocks_cli, takes
+	# just the termcap API from it (tgetent tgetflag tgetnum tgetstr tgoto
+	# tputs, BC PC UP), which ABI 6 exports unchanged: use ncurses-6.6.
+	cd $(TARGETDIR)/usr/lib && ln -sf libncurses.so.6 ./libncurses.so.5
+else
 	cp $(SRCBASE)/proprietary/sdk_7.2.4.4_05.04.00.131/usr/lib/libncurses.so.5.9 $(TARGETDIR)/usr/lib/libncurses.so.5.9
 	cd $(TARGETDIR)/usr/lib && ln -sf libncurses.so.5.9 ./libncurses.so.5
+endif
 	# install -D rom_lantiq/opt/lantiq/lib/modules/3.10.104/directconnect_datapath.ko $(TARGETDIR)/lib/modules/3.10.104/
 	cd $(TARGETDIR)/lib/modules/3.10.104/; ln -sf ../../../rom/opt/lantiq/lib/modules/3.10.104/directconnect_datapath.ko ./directconnect_datapath.ko
 	cd $(TARGETDIR)/lib/modules/3.10.104/; ln -sf ../../../rom/opt/lantiq/lib/modules/3.10.104/drv_ifxos.ko ./drv_ifxos.ko
@@ -6969,7 +6976,7 @@ libfapi-0.1-install:
 	cd libfapi-0.1; make clean; make
 	install -D libfapi-0.1/libfapi.so $(TARGETDIR)/usr/lib/
 
-fapi_wlan_common-05.04.00.131: ncurses-6.0 readline-6.2 libhelper-1.4.0.2
+fapi_wlan_common-05.04.00.131: ncurses-6.6 readline-6.2 libhelper-1.4.0.2
 	cd fapi_wlan_common-05.04.00.131; make clean; make
 
 fapi_wlan_common-05.04.00.131-install:
@@ -7426,39 +7433,40 @@ libical-2.0.0-install:
 		ln -sf libicalvcal.so.2.0.0 libicalvcal.so.2.0 &&\
 		ln -sf libicalvcal.so.2.0.0 libicalvcal.so.2
 
-ncurses-6.0/Makefile: ncurses-6.0/configure
-	cd ncurses-6.0 && $(CONFIGURE)\
+# NG18: ncurses 6.6 (was 6.0.20150808), same ABI 6 and soname: narrow
+# characters and transparent WINDOW as 6.0 had (6.5+ default to widec and
+# opaque), checked against curses.h and the dynamic symbols. Only
+# libncurses is installed: nothing in the image links libform, libmenu or
+# libpanel. readline (bluetoothctl, btmgmt, gatttool, lldpcli) and
+# fapi_wlan_beerock_cli use it; beerocks_cli through libncurses.so.5.
+ncurses-6.6/Makefile: ncurses-6.6/configure
+	cd ncurses-6.6 && $(CONFIGURE)\
 		--prefix=/usr --exec_prefix=/usr --bindir=/usr/bin --sbindir=/usr/sbin --libexecdir=/usr/lib\
 		--sysconfdir=/etc --datadir=/usr/share --localstatedir=/var --mandir=/usr/man\
 		--without-normal --with-debug --with-shared\
+		--disable-widec --disable-opaque-curses\
 		--without-tests --without-progs --without-manpages \
 		CFLAGS="-I$(STAGEDIR)/usr/local/include"\
 		LDFLAGS="-L$(STAGEDIR)/usr/local/lib -ldl -lpthread"
 
-ncurses-6.0: ncurses-6.0/Makefile
+ncurses-6.6: ncurses-6.6/Makefile
 	$(MAKE) $(PARALLEL_BUILD) -C $@ && $(MAKE) $@-stage
 
-ncurses-6.0-clean:
-	[ ! -f ncurses-6.0/Makefile ] || $(MAKE) -C ncurses-6.0 distclean
+# libraries and headers only: install.data runs the host tic, which fails on
+# the 6.6 terminfo.src
+# (and the image ships no terminfo database)
+ncurses-6.6-stage:
+	$(MAKE) -C ncurses-6.6 install.libs install.includes DESTDIR=$(STAGEDIR)
 
-ncurses-6.0-install: ncurses-6.0
-	install -D ncurses-6.0/lib/libform.so.6.0 $(INSTALLDIR)/ncurses-6.0/usr/lib/libform.so.6.0
-	install -D ncurses-6.0/lib/libmenu.so.6.0 $(INSTALLDIR)/ncurses-6.0/usr/lib/libmenu.so.6.0
-	install -D ncurses-6.0/lib/libncurses.so.6.0 $(INSTALLDIR)/ncurses-6.0/usr/lib/libncurses.so.6.0
-	install -D ncurses-6.0/lib/libpanel.so.6.0 $(INSTALLDIR)/ncurses-6.0/usr/lib/libpanel.so.6.0
-	$(STRIP) $(INSTALLDIR)/ncurses-6.0/usr/lib/libform.so.6.0
-	$(STRIP) $(INSTALLDIR)/ncurses-6.0/usr/lib/libmenu.so.6.0
-	$(STRIP) $(INSTALLDIR)/ncurses-6.0/usr/lib/libncurses.so.6.0
-	$(STRIP) $(INSTALLDIR)/ncurses-6.0/usr/lib/libpanel.so.6.0
-	cd $(INSTALLDIR)/ncurses-6.0/usr/lib && \
-		ln -sf libncurses.so.6.0 libncurses.so.6 &&\
-		ln -sf libncurses.so.6.0 libncurses.so &&\
-		ln -sf libform.so.6.0 libform.so.6 &&\
-		ln -sf libform.so.6.0 libform.so &&\
-		ln -sf libmenu.so.6.0 libmenu.so.6 &&\
-		ln -sf libmenu.so.6.0 libmenu.so &&\
-		ln -sf libpanel.so.6.0 libpanel.so.6 &&\
-		ln -sf libpanel.so.6.0 libpanel.so
+ncurses-6.6-clean:
+	[ ! -f ncurses-6.6/Makefile ] || $(MAKE) -C ncurses-6.6 distclean
+
+ncurses-6.6-install: ncurses-6.6
+	install -D ncurses-6.6/lib/libncurses.so.6.6 $(INSTALLDIR)/ncurses-6.6/usr/lib/libncurses.so.6.6
+	$(STRIP) $(INSTALLDIR)/ncurses-6.6/usr/lib/libncurses.so.6.6
+	cd $(INSTALLDIR)/ncurses-6.6/usr/lib && \
+		ln -sf libncurses.so.6.6 libncurses.so.6 &&\
+		ln -sf libncurses.so.6.6 libncurses.so
 
 # Start merlin components
 jitterentropy-rngd:
