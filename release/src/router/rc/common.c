@@ -590,7 +590,8 @@ void setup_ftp_conntrack(int port)
 		sprintf(ports, "ports=21,%d", port);
 	else sprintf(ports, "ports=21");
 
-	if(!nvram_match("ftp_ports", ports))
+	/* NG19: the helper is a module now; ftp_ports may survive a reboot in nvram */
+	if (!nvram_match("ftp_ports", ports) || !module_loaded("nf_conntrack_ftp"))
 	{
 		ct_modprobe_r("ftp");
 		ct_modprobe("ftp", ports);
