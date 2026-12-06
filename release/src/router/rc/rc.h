@@ -310,6 +310,9 @@ extern void adblock_dnsmasq(FILE *fp);
 extern void adblock_cron(void);
 extern void start_adblock(void);
 extern void adblock_check(void);
+/* localdns.c: router lookups via dnsmasq (nvram ng_local_resolver) */
+extern int ng_local_resolver_wanted(void);
+extern void ng_resolvconf(void);
 extern int ate_get_fw_upgrade_state(void);
 extern void set_IpAddr_Lan(const char *);
 extern void get_IpAddr_Lan();

@@ -1865,6 +1865,9 @@ void start_dnsmasq(void)
 #endif
 	eval("dnsmasq", "--log-async");
 
+	/* NG: router lookups via dnsmasq now that it runs (localdns.c) */
+	ng_resolvconf();
+
 	/* Local NTP server: (re)start if br0 was re-created, stop if unwanted */
 	start_ntpd();
 
@@ -1884,6 +1887,8 @@ void stop_dnsmasq(void)
 #ifdef RTCONFIG_DNSPRIVACY
 	stop_stubby();
 #endif
+	/* NG: no dnsmasq, back to the WAN DNS servers (localdns.c) */
+	ng_resolvconf();
 
 	TRACE_PT("end\n");
 }
@@ -1904,8 +1909,10 @@ void reload_dnsmasq(void)
  * stubby listens on 127.0.1.1:53 (any 127/8 address is local, so no alias
  * is needed and dnsmasq, bound to lo's 127.0.0.1, doesn't collide with it);
  * dnsmasq gets server=127.0.1.1 + no-resolv. The router's own resolver
- * (/etc/resolv.conf) keeps the WAN DNS servers so NTP can resolve before the
- * clock is set.
+ * (/etc/resolv.conf) keeps the WAN DNS servers until the first NTP sync, so
+ * NTP can resolve before the clock is set (stubby can't check certificates
+ * yet); after it, localdns.c points it at dnsmasq (127.0.0.1), so the
+ * router's own lookups use DoT too.
  */
 static const char stubby_config[] = "/etc/stubby/stubby.yml";
 

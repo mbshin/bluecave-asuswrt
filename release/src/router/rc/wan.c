@@ -2185,6 +2185,9 @@ int update_resolvconf(void)
 	fclose(fp_servers);
 	file_unlock(lock);
 
+	/* NG: router lookups via dnsmasq once it can serve them */
+	ng_resolvconf();
+
 	reload_dnsmasq();
 
 	return 0;

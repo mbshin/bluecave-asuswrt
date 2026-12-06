@@ -335,6 +335,7 @@ endif
 OBJS += backup.o
 OBJS += harden.o
 OBJS += adblock.o
+OBJS += localdns.o
 ifeq ($(RTCONFIG_WIREGUARD),y)
 OBJS += wireguard.o wgclient.o
 endif

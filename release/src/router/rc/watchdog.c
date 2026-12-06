@@ -5452,6 +5452,8 @@ void dnsmasq_check()
 #if defined(RTL_WTDOG)
 		stop_rtl_watchdog();
 #endif
+		/* NG: router lookups back to the WAN servers until it runs again */
+		ng_resolvconf();
 		start_dnsmasq();
 		TRACE_PT("watchdog: dnsmasq died. start dnsmasq...\n");
 

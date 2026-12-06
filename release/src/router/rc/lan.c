@@ -4402,6 +4402,9 @@ update_lan_resolvconf(void)
 	fclose(fp);
 
 	file_unlock(lock);
+
+	/* NG: no-op outside router mode (localdns.c) */
+	ng_resolvconf();
 	return 0;
 }
 

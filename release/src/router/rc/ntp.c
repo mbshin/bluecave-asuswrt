@@ -85,6 +85,7 @@ static void ntp_service()
 			notify_rc("restart_stubby");	/* now certificates can be checked */
 #endif
 		adblock_check();	/* blocklist download over TLS */
+		ng_resolvconf();	/* router lookups via dnsmasq from now on */
 #ifdef RTCONFIG_DISK_MONITOR
 		notify_rc("restart_diskmon");
 #endif
