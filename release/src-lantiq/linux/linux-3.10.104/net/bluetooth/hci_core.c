@@ -3327,6 +3327,11 @@ static void hci_acldata_packet(struct hci_dev *hdev, struct sk_buff *skb)
 	struct hci_conn *conn;
 	__u16 handle, flags;
 
+	if (skb->len < HCI_ACL_HDR_SIZE) {
+		BT_ERR("%s ACL packet too small", hdev->name);
+		goto drop;
+	}
+
 	skb_pull(skb, HCI_ACL_HDR_SIZE);
 
 	handle = __le16_to_cpu(hdr->handle);
@@ -3353,6 +3358,7 @@ static void hci_acldata_packet(struct hci_dev *hdev, struct sk_buff *skb)
 		       hdev->name, handle);
 	}
 
+drop:
 	kfree_skb(skb);
 }
 
