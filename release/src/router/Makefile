@@ -4424,7 +4424,8 @@ sqlite/Makefile:
 		LDFLAGS="-ffunction-sections -fdata-sections -Wl,--gc-sections -lpthread -ldl" \
 		$(CONFIGURE) --prefix=/usr --enable-shared --enable-static \
 		--disable-readline --disable-dynamic-extensions --enable-threadsafe \
-		--disable-dependency-tracking
+		--disable-dependency-tracking \
+		--disable-fts3 --disable-fts4 --disable-fts5 --disable-rtree
 	touch $@
 
 sqlite: sqlite/Makefile
