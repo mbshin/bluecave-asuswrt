@@ -89,6 +89,19 @@ NTSTATUS smbd_smb2_request_process_ioctl(struct smbd_smb2_request *req)
 	in_input_buffer.data = (uint8_t *)req->in.vector[i+2].iov_base;
 	in_input_buffer.length = in_input_length;
 
+	/*
+	 * Don't allocate a reply buffer bigger than the client may receive
+	 * (CVE-2026-135107). Like the getinfo/find/notify checks, use the
+	 * negotiated max transact size (at most 64 KiB without
+	 * SMB2_CAP_LARGE_MTU). Samba 4.0 bounds MaxInputResponse +
+	 * MaxOutputResponse by the credit charge (upstream cee146ff7c22,
+	 * "s3:smb2_ioctl: verify credit charge"), which is the same 64 KiB
+	 * for an SMB 2.0.2 connection.
+	 */
+	if (in_max_output_length > req->sconn->smb2.max_trans) {
+		return smbd_smb2_request_error(req, NT_STATUS_INVALID_PARAMETER);
+	}
+
 	switch (in_ctl_code) {
 	case FSCTL_DFS_GET_REFERRALS:
 	case FSCTL_DFS_GET_REFERRALS_EX:
