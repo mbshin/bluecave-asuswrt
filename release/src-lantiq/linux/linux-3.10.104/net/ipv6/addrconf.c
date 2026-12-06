@@ -3142,6 +3142,14 @@ static int addrconf_ifdown(struct net_device *dev, int how)
 				       struct inet6_ifaddr, if_list);
 		addrconf_del_dad_work(ifa);
 
+		/* An address published by a concurrent ipv6_add_addr()
+		 * after the hash scan above must not stay hashed once the
+		 * list reference is dropped.
+		 */
+		spin_lock(&addrconf_hash_lock);
+		hlist_del_init_rcu(&ifa->addr_lst);
+		spin_unlock(&addrconf_hash_lock);
+
 		list_del(&ifa->if_list);
 
 		write_unlock_bh(&idev->lock);
