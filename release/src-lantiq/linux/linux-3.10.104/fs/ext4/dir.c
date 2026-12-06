@@ -201,7 +201,9 @@ revalidate:
 		 * dirent right now.  Scan from the start of the block
 		 * to make sure. */
 		if (filp->f_version != inode->i_version) {
-			for (i = 0; i < sb->s_blocksize && i < offset; ) {
+			for (i = 0;
+			     i <= sb->s_blocksize - EXT4_DIR_REC_LEN(1) &&
+			     i < offset;) {
 				de = (struct ext4_dir_entry_2 *)
 					(bh->b_data + i);
 				/* It's too expensive to do a full
@@ -220,6 +222,18 @@ revalidate:
 			filp->f_pos = (filp->f_pos & ~(sb->s_blocksize - 1))
 				| offset;
 			filp->f_version = inode->i_version;
+		}
+
+		if (unlikely(offset < sb->s_blocksize &&
+			     offset > sb->s_blocksize - EXT4_DIR_REC_LEN(1))) {
+			EXT4_ERROR_FILE(filp, bh->b_blocknr,
+					"bad entry in directory: %s - offset=%u, size=%lu",
+					"directory entry too close to block end",
+					offset, sb->s_blocksize);
+			filp->f_pos = (filp->f_pos | (sb->s_blocksize - 1)) + 1;
+			offset = 0;
+			brelse(bh);
+			continue;
 		}
 
 		while (!error && filp->f_pos < inode->i_size
