@@ -3058,6 +3058,8 @@ static bool ltk_is_valid(struct mgmt_ltk_info *key)
 		return false;
 	if (key->master != 0x00 && key->master != 0x01)
 		return false;
+	if (key->enc_size > sizeof(key->val))
+		return false;
 	if (!bdaddr_type_is_le(key->addr.type))
 		return false;
 	return true;
