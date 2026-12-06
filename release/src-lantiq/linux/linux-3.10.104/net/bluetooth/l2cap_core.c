@@ -4013,6 +4013,11 @@ static int l2cap_connect_create_rsp(struct l2cap_conn *conn,
 		}
 	}
 
+	/* Keep the channel alive across l2cap_chan_del() below; the
+	 * conn->chan_l list holds a reference while chan_lock is held.
+	 */
+	l2cap_chan_hold(chan);
+
 	err = 0;
 
 	l2cap_chan_lock(chan);
@@ -4050,6 +4055,7 @@ static int l2cap_connect_create_rsp(struct l2cap_conn *conn,
 
 done:
 	l2cap_chan_unlock(chan);
+	l2cap_chan_put(chan);
 
 unlock:
 	mutex_unlock(&conn->chan_lock);
