@@ -132,7 +132,10 @@ static void mtd_blktrans_work(struct work_struct *work)
 	struct request_queue *rq = dev->rq;
 	struct request *req = NULL;
 	int background_done = 0;
+	unsigned int noio_flags;
 
+	/* Reclaim must not recurse into I/O while processing requests. */
+	noio_flags = memalloc_noio_save();
 	spin_lock_irq(rq->queue_lock);
 
 	while (1) {
@@ -174,6 +177,7 @@ static void mtd_blktrans_work(struct work_struct *work)
 		__blk_end_request_all(req, -EIO);
 
 	spin_unlock_irq(rq->queue_lock);
+	memalloc_noio_restore(noio_flags);
 }
 
 static void mtd_blktrans_request(struct request_queue *rq)
