@@ -1568,7 +1568,8 @@ int main(int argc, char **argv)
 		system("hciconfig hci0 reset");
 		system("hciconfig hci0 up");
 		system("hciconfig hci0 leadv 0");
-		system("bluetoothd -n &");
+		/* NG18: only the BLE setup plugin, as start_bluetooth_service() */
+		system("bluetoothd -n -p aqis &");
 		return 0;
 	}
 	else if(!strcmp(base, "set_usb3_to_usb2")) {
