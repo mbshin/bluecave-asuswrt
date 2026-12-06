@@ -1131,9 +1131,15 @@ init(int argc, char **argv)
 		if (access(db_path, F_OK) != 0)
 			make_dir(db_path, S_ISVTX|S_IRWXU|S_IRWXG|S_IRWXO);
 	}
+	/* ASUS: rc does not set log_dir and DEFAULT_LOG_PATH (/tmp/minidlna)
+	 * usually does not exist; 1.2.1 then simply ran without a log file.
+	 * Keep that instead of exiting. */
 	if (log_init(log_level) < 0)
-		DPRINTF(E_FATAL, L_GENERAL, "Failed to open log file '%s/" LOGFILE_NAME "': %s\n",
+	{
+		DPRINTF(E_ERROR, L_GENERAL, "Failed to open log file '%s/" LOGFILE_NAME "': %s\n",
 			log_path, strerror(errno));
+		log_path[0] = '\0';
+	}
 
 	if (process_check_if_running(pidfilename) < 0)
 		DPRINTF(E_FATAL, L_GENERAL, SERVER_NAME " is already running. EXITING.\n");
