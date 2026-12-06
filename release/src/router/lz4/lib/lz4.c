@@ -1414,6 +1414,8 @@ LZ4_decompress_generic(
                  const size_t dictSize         /* note : = 0 if noDict */
                  )
 {
+    if ((src == NULL) || (outputSize < 0)) { return -1; }
+
     const BYTE* ip = (const BYTE*) src;
     const BYTE* const iend = ip + srcSize;
 
@@ -1421,7 +1423,7 @@ LZ4_decompress_generic(
     BYTE* const oend = op + outputSize;
     BYTE* cpy;
 
-    const BYTE* const dictEnd = (const BYTE*)dictStart + dictSize;
+    const BYTE* const dictEnd = (dictStart == NULL) ? NULL : dictStart + dictSize;
     const unsigned inc32table[8] = {0, 1, 2,  1,  0,  4, 4, 4};
     const int      dec64table[8] = {0, 0, 0, -1, -4,  1, 2, 3};
 
