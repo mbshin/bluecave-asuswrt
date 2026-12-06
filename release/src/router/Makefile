@@ -4553,13 +4553,15 @@ ifneq ($(MEDIA_SERVER_STATIC),y)
 endif
 
 flac/stamp-h1: libogg
-	cd flac && \
+	# git checkouts give every file the same mtime: keep make from rerunning automake
+	cd flac && touch aclocal.m4 && sleep 1 && touch configure config.h.in && sleep 1 && \
+		find . -name Makefile.in -exec touch {} + && \
 	CFLAGS="-Os $(EXTRACFLAGS) -fPIC -ffunction-sections -fdata-sections" \
 	CPPFLAGS="-I$(TOP)/libogg/include" \
 	LDFLAGS="-L$(TOP)/libogg/src/.libs -fPIC -ffunction-sections -fdata-sections -Wl,--gc-sections" \
 	$(CONFIGURE) --enable-shared --enable-static --prefix='' --disable-rpath \
-		--disable-doxygen-docs --disable-xmms-plugin --disable-cpplibs \
-		--without-libiconv-prefix --disable-altivec --disable-3dnow --disable-sse
+		--disable-doxygen-docs --disable-cpplibs --disable-programs --disable-examples \
+		--disable-oggtest --without-libiconv-prefix
 	touch $@
 
 flac: flac/stamp-h1 libogg
@@ -4572,8 +4574,8 @@ flac-clean:
 flac-install: flac
 	@$(SEP)
 ifneq ($(MEDIA_SERVER_STATIC),y)
-	install -D flac/src/libFLAC/.libs/libFLAC.so.8 $(INSTALLDIR)/flac/usr/lib/libFLAC.so.8
-	$(STRIP) $(INSTALLDIR)/flac/usr/lib/libFLAC.so.8
+	install -D flac/src/libFLAC/.libs/libFLAC.so.12 $(INSTALLDIR)/flac/usr/lib/libFLAC.so.12
+	$(STRIP) $(INSTALLDIR)/flac/usr/lib/libFLAC.so.12
 endif
 
 jpeg/stamp-h1:
