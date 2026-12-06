@@ -157,6 +157,14 @@ int FAST_FUNC volume_id_probe_vfat(struct volume_id *id /*,uint64_t fat_partitio
 	if (vs == NULL)
 		return -1;
 
+	/* cluster size check */
+	if (vs->sectors_per_cluster == 0
+	 || (vs->sectors_per_cluster & (vs->sectors_per_cluster-1))
+	) {
+		return -1;
+	}
+	/* ^^^ ensuring nonzero _before_ "goto valid"s below, or else DIV/0 later */
+
 	/* believe only that's fat, don't trust the version
 	 * the cluster_count will tell us
 	 */
@@ -193,13 +201,6 @@ int FAST_FUNC volume_id_probe_vfat(struct volume_id *id /*,uint64_t fat_partitio
 	/* heads check */
 	if (vs->heads == 0)
 		return -1;
-
-	/* cluster size check */
-	if (vs->sectors_per_cluster == 0
-	 || (vs->sectors_per_cluster & (vs->sectors_per_cluster-1))
-	) {
-		return -1;
-	}
 
 	/* media check */
 	if (vs->media < 0xf8 && vs->media != 0xf0)

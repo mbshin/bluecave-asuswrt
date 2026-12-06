@@ -108,6 +108,7 @@ int FAST_FUNC volume_id_probe_ntfs(struct volume_id *id /*,uint64_t off*/)
 	unsigned attr_len;
 	unsigned val_off;
 	unsigned val_len;
+	unsigned n;
 	struct master_file_table_record *mftr;
 	struct ntfs_super_block *ns;
 	const uint8_t *buf;
@@ -122,18 +123,41 @@ int FAST_FUNC volume_id_probe_ntfs(struct volume_id *id /*,uint64_t off*/)
 	if (memcmp(ns->oem_id, "NTFS", 4) != 0)
 		return -1;
 
-	volume_id_set_uuid(id, ns->volume_serial, UUID_NTFS);
-
+	/* Calculate and validate some parameters (upstream 9387a7034) */
 	sector_size = le16_to_cpu(ns->bytes_per_sector);
-	cluster_size = ns->sectors_per_cluster * sector_size;
+	if (sector_size < 512 || (sector_size & (sector_size-1)))
+		return -1; // too small, or not power-of-2
+	n = ns->sectors_per_cluster;
+	if (n > 0x80) { // (yes, >, not >=)
+		n = -(int8_t)n;
+		if (n >= 16) // sanity check
+			return -1;
+		n = 1 << n;
+	}
+	cluster_size = n * sector_size; // 0x8000 * 0x8000 maximum
+	if (cluster_size == 0)
+		return -1; // sectors_per_cluster == 0 is bogus
+	if (cluster_size > 2*1024*1024)
+		return -1;
+	if (cluster_size & (cluster_size-1))
+		return -1; // not power-of-2
 	mft_cluster = le64_to_cpu(ns->mft_cluster_location);
 	mft_off = mft_cluster * cluster_size;
+	if (mft_cluster == 0 || mft_off / cluster_size != mft_cluster)
+		return -1; // overflow in multiplication
 
-	if (ns->cluster_per_mft_record < 0)
+	if (ns->cluster_per_mft_record < 0) {
 		/* size = -log2(mft_record_size); normally 1024 Bytes */
-		mft_record_size = 1 << -ns->cluster_per_mft_record;
-	else
+		n = -ns->cluster_per_mft_record;
+		if (n > 16) // >64K???
+			return -1;
+		mft_record_size = 1 << n;
+	} else
 		mft_record_size = ns->cluster_per_mft_record * cluster_size;
+	if (mft_record_size < 512 || mft_record_size > 64*1024)
+		return -1;
+
+	volume_id_set_uuid(id, ns->volume_serial, UUID_NTFS);
 
 	dbg("sectorsize  0x%x", sector_size);
 	dbg("clustersize 0x%x", cluster_size);
@@ -159,18 +183,16 @@ int FAST_FUNC volume_id_probe_ntfs(struct volume_id *id /*,uint64_t off*/)
 	while (1) {
 		struct file_attribute *attr;
 
+		if (attr_off & 3)
+			break;
+		if (attr_off + sizeof(struct file_attribute) > mft_record_size)
+			break;
+
 		attr = (struct file_attribute*) &buf[attr_off];
 		attr_type = le32_to_cpu(attr->type);
 		attr_len = le32_to_cpu(attr->len);
 		val_off = le16_to_cpu(attr->value_offset);
 		val_len = le32_to_cpu(attr->value_len);
-		attr_off += attr_len;
-
-		if (attr_len == 0)
-			break;
-
-		if (attr_off >= mft_record_size)
-			break;
 
 		if (attr_type == MFT_RECORD_ATTR_END)
 			break;
@@ -190,11 +212,18 @@ int FAST_FUNC volume_id_probe_ntfs(struct volume_id *id /*,uint64_t off*/)
 			dbg("found label, len %i", val_len);
 			if (val_len > VOLUME_ID_LABEL_SIZE)
 				val_len = VOLUME_ID_LABEL_SIZE;
+			if (attr_off + val_off + val_len > mft_record_size)
+				break;
 
 			val = ((uint8_t *) attr) + val_off;
 //			volume_id_set_label_raw(id, val, val_len);
 			volume_id_set_label_unicode16(id, val, LE, val_len);
+			break;
 		}
+
+		if (attr_len == 0 || attr_len >= 0x10000)
+			break;
+		attr_off += attr_len; /* can't overflow 32 bits due to above check */
 	}
 
  found:

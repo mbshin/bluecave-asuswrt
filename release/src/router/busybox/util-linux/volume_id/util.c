@@ -182,6 +182,9 @@ void *volume_id_get_buffer(struct volume_id *id, uint64_t off, size_t len)
 	unsigned small_off;
 	ssize_t read_len;
 
+	if (off + len < off)
+		return NULL; /* overflow!! */
+
 	dbg("get buffer off 0x%llx(%llu), len 0x%zx",
 		(unsigned long long) off, (unsigned long long) off, len);
 
