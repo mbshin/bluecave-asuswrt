@@ -1140,7 +1140,12 @@ ext4_mb_load_buddy_gfp(struct super_block *sb, ext4_group_t group,
 	/* we could use find_or_create_page(), but it locks page
 	 * what we'd like to avoid in fast path ... */
 	page = find_get_page(inode->i_mapping, pnum);
-	if (page == NULL || !PageUptodate(page)) {
+	/*
+	 * PageLocked is used to detect ongoing page migration, since a
+	 * concurrent migration can lead to bitmap inconsistency: take the
+	 * locked path in that case too.
+	 */
+	if (page == NULL || !PageUptodate(page) || PageLocked(page)) {
 		if (page)
 			/*
 			 * drop the page reference and try
@@ -1179,7 +1184,12 @@ ext4_mb_load_buddy_gfp(struct super_block *sb, ext4_group_t group,
 	poff = block % blocks_per_page;
 
 	page = find_get_page(inode->i_mapping, pnum);
-	if (page == NULL || !PageUptodate(page)) {
+	/*
+	 * PageLocked is used to detect ongoing page migration, since a
+	 * concurrent migration can lead to bitmap inconsistency: take the
+	 * locked path in that case too.
+	 */
+	if (page == NULL || !PageUptodate(page) || PageLocked(page)) {
 		if (page)
 			page_cache_release(page);
 		page = find_or_create_page(inode->i_mapping, pnum, gfp);
