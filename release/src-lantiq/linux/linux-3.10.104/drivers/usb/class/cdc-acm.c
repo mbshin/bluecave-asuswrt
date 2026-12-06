@@ -325,6 +325,15 @@ static void acm_ctrl_irq(struct urb *urb)
 
 	usb_mark_last_busy(acm->dev);
 
+	/*
+	 * The notification must contain at least the header; the
+	 * buffer is only as large as the endpoint's wMaxPacketSize.
+	 */
+	if (urb->actual_length < sizeof(*dr)) {
+		dev_dbg(&acm->control->dev, "%s - urb too short\n", __func__);
+		goto exit;
+	}
+
 	data = (unsigned char *)(dr + 1);
 	switch (dr->bNotificationType) {
 	case USB_CDC_NOTIFY_NETWORK_CONNECTION:
@@ -333,6 +342,12 @@ static void acm_ctrl_irq(struct urb *urb)
 		break;
 
 	case USB_CDC_NOTIFY_SERIAL_STATE:
+		if (urb->actual_length < sizeof(*dr) + 2) {
+			dev_dbg(&acm->control->dev,
+				"%s - serial state notification too short\n",
+				__func__);
+			break;
+		}
 		newctrl = get_unaligned_le16(data);
 
 		if (!acm->clocal && (acm->ctrlin & ~newctrl & ACM_CTRL_DCD)) {
@@ -359,10 +374,10 @@ static void acm_ctrl_irq(struct urb *urb)
 	default:
 		dev_dbg(&acm->control->dev,
 			"%s - unknown notification %d received: index %d "
-			"len %d data0 %d data1 %d\n",
+			"len %d\n",
 			__func__,
 			dr->bNotificationType, dr->wIndex,
-			dr->wLength, data[0], data[1]);
+			dr->wLength);
 		break;
 	}
 exit:
