@@ -669,12 +669,14 @@ static struct dx_frame *
 dx_probe(const struct qstr *d_name, struct inode *dir,
 	 struct dx_hash_info *hinfo, struct dx_frame *frame_in, int *err)
 {
-	unsigned count, indirect;
+	unsigned count, indirect, level, i;
 	struct dx_entry *at, *entries, *p, *q, *m;
 	struct dx_root *root;
 	struct buffer_head *bh;
 	struct dx_frame *frame = frame_in;
 	u32 hash;
+	ext4_lblk_t block;
+	ext4_lblk_t blocks[2];	/* indirect_levels is at most 1 here */
 
 	frame->bh = NULL;
 	bh = ext4_read_dirblock(dir, 0, INDEX);
@@ -728,6 +730,8 @@ dx_probe(const struct qstr *d_name, struct inode *dir,
 	}
 
 	dxtrace(printk("Look up %x", hash));
+	level = 0;
+	blocks[0] = 0;
 	while (1)
 	{
 		count = dx_get_count(entries);
@@ -772,8 +776,21 @@ dx_probe(const struct qstr *d_name, struct inode *dir,
 		frame->bh = bh;
 		frame->entries = entries;
 		frame->at = at;
-		if (!indirect--) return frame;
-		bh = ext4_read_dirblock(dir, dx_get_block(at), INDEX);
+
+		block = dx_get_block(at);
+		for (i = 0; i <= level; i++) {
+			if (blocks[i] == block) {
+				ext4_warning(dir->i_sb,
+					"dx entry: tree cycle block %u points back to block %u",
+					blocks[level], block);
+				*err = ERR_BAD_DX_DIR;
+				goto fail2;
+			}
+		}
+		if (++level > indirect)
+			return frame;
+		blocks[level] = block;
+		bh = ext4_read_dirblock(dir, block, INDEX);
 		if (IS_ERR(bh)) {
 			*err = PTR_ERR(bh);
 			goto fail2;
