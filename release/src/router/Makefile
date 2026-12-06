@@ -6013,7 +6013,10 @@ hndck:
 # libs. xmlwf was never installed and needs O_NOFOLLOW (hidden by uClibc too):
 # --without-xmlwf. --without-docbook/examples/tests skip build-time extras.
 expat-2.11.0/stamp-h1:
-	cd $(TOP)/expat-2.11.0 && \
+	# git checkouts give every file the same mtime: keep make from rerunning automake
+	cd $(TOP)/expat-2.11.0 && touch aclocal.m4 && sleep 1 && \
+		touch configure expat_config.h.in && sleep 1 && \
+		find . -name Makefile.in -exec touch {} + && \
 	CFLAGS="-Os $(CFLAGS)" \
 	$(CONFIGURE) --prefix=/usr --with-dev-urandom \
 		--without-xmlwf --without-docbook --without-examples --without-tests
