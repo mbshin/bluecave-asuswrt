@@ -64,6 +64,10 @@
    */
 #define HAVE_DCGETTEXT 1
 
+/* Define to 1 if you have the declaration of `SEEK_HOLE', and to 0 if you
+   don't. */
+#define HAVE_DECL_SEEK_HOLE 0
+
 /* Define to 1 if you have the <dirent.h> header file, and it defines `DIR'.
    */
 #define HAVE_DIRENT_H 1
@@ -223,6 +227,9 @@
 /* Define to 1 if you have the <ogg/ogg.h> header file. */
 #define HAVE_OGG_OGG_H 1
 
+/* Define to 1 if you have the <poll.h> header file. */
+#define HAVE_POLL_H 1
+
 /* Define to 1 if you have the `realpath' function. */
 #define HAVE_REALPATH 1
 
@@ -336,6 +343,9 @@
 /* Define to 1 if you have the <sys/param.h> header file. */
 #define HAVE_SYS_PARAM_H 1
 
+/* Define to 1 if you have the <sys/queue.h> header file. */
+#define HAVE_SYS_QUEUE_H 1
+
 /* Define to 1 if you have the <sys/socket.h> header file. */
 #define HAVE_SYS_SOCKET_H 1
 
@@ -410,7 +420,7 @@
 #define PACKAGE_NAME "MiniDLNA"
 
 /* Define to the full name and version of this package. */
-#define PACKAGE_STRING "MiniDLNA 1.1.4"
+#define PACKAGE_STRING "MiniDLNA 1.3.3"
 
 /* Define to the one symbol short name of this package. */
 #define PACKAGE_TARNAME "minidlna"
@@ -419,7 +429,7 @@
 #define PACKAGE_URL ""
 
 /* Define to the version of this package. */
-#define PACKAGE_VERSION "1.2.1"
+#define PACKAGE_VERSION "1.3.3"
 
 /* Define to 5 if you want to enable NETGEAR ReadyNAS PnP-X support */
 /* #undef PNPX */
@@ -471,7 +481,7 @@
 
 
 /* Version number of package */
-#define VERSION "1.1.4"
+#define VERSION "1.3.3"
 
 /* Define WORDS_BIGENDIAN to 1 if your processor stores words with the most
    significant byte first (like Motorola and SPARC, unlike Intel). */

@@ -63,7 +63,7 @@ int valid_cache = 0;
 struct virtual_item
 {
 	int64_t objectID;
-	char parentID[64];
+	char parentID[80];
 	char name[256];
 };
 
@@ -204,7 +204,7 @@ insert_containers(const char *name, const char *path, const char *refID, const c
 		else
 		{
 			insert_container(date_taken, last_cam.parentID, NULL, "album.photoAlbum", NULL, NULL, NULL, &objectID, &parentID);
-			sprintf(last_camdate.parentID, "%s$%llX", last_cam.parentID, (long long)parentID);
+			sprintf(last_camdate.parentID, "%.63s$%llX", last_cam.parentID, (long long)parentID);
 			last_camdate.objectID = objectID;
 			strncpyt(last_camdate.name, date_taken, sizeof(last_camdate.name));
 			//DEBUG DPRINTF(E_DEBUG, L_SCANNER, "Creating cached camdate item: %s/%s/%s/%X\n", camera, last_camdate.name, last_camdate.parentID, last_camdate.objectID);
@@ -278,7 +278,7 @@ insert_containers(const char *name, const char *path, const char *refID, const c
 				last_artistAlbum.name[0] = '\0';
 				/* Add this file to the "- All Albums -" container as well */
 				insert_container(_("- All Albums -"), last_artist.parentID, NULL, "album", artist, genre, NULL, &objectID, &parentID);
-				sprintf(last_artistAlbumAll.parentID, "%s$%llX", last_artist.parentID, (long long)parentID);
+				sprintf(last_artistAlbumAll.parentID, "%.63s$%llX", last_artist.parentID, (long long)parentID);
 				last_artistAlbumAll.objectID = objectID;
 			}
 			else
@@ -294,7 +294,7 @@ insert_containers(const char *name, const char *path, const char *refID, const c
 			{
 				insert_container(album?album:_("Unknown Album"), last_artist.parentID, album?last_album.parentID:NULL,
 				                 "album.musicAlbum", artist, genre, album_art, &objectID, &parentID);
-				sprintf(last_artistAlbum.parentID, "%s$%llX", last_artist.parentID, (long long)parentID);
+				sprintf(last_artistAlbum.parentID, "%.63s$%llX", last_artist.parentID, (long long)parentID);
 				last_artistAlbum.objectID = objectID;
 				strncpyt(last_artistAlbum.name, album ? album : _("Unknown Album"), sizeof(last_artistAlbum.name));
 				//DEBUG DPRINTF(E_DEBUG, L_SCANNER, "Creating cached artist/album item: %s/%s/%X\n", last_artist.name, last_artist.parentID, last_artist.objectID);
@@ -319,7 +319,7 @@ insert_containers(const char *name, const char *path, const char *refID, const c
 				strncpyt(last_genre.name, genre, sizeof(last_genre.name));
 				/* Add this file to the "- All Artists -" container as well */
 				insert_container(_("- All Artists -"), last_genre.parentID, NULL, "person", NULL, genre, NULL, &objectID, &parentID);
-				sprintf(last_genreArtistAll.parentID, "%s$%llX", last_genre.parentID, (long long)parentID);
+				sprintf(last_genreArtistAll.parentID, "%.63s$%llX", last_genre.parentID, (long long)parentID);
 				last_genreArtistAll.objectID = objectID;
 			}
 			else
@@ -334,7 +334,7 @@ insert_containers(const char *name, const char *path, const char *refID, const c
 			{
 				insert_container(artist?artist:_("Unknown Artist"), last_genre.parentID, artist?last_artist.parentID:NULL,
 				                 "person.musicArtist", NULL, genre, NULL, &objectID, &parentID);
-				sprintf(last_genreArtist.parentID, "%s$%llX", last_genre.parentID, (long long)parentID);
+				sprintf(last_genreArtist.parentID, "%.63s$%llX", last_genre.parentID, (long long)parentID);
 				last_genreArtist.objectID = objectID;
 				strncpyt(last_genreArtist.name, artist ? artist : _("Unknown Artist"), sizeof(last_genreArtist.name));
 				//DEBUG DPRINTF(E_DEBUG, L_SCANNER, "Creating cached genre/artist item: %s/%s/%X\n", last_genreArtist.name, last_genreArtist.parentID, last_genreArtist.objectID);
@@ -679,7 +679,7 @@ insert_file(const char *name, const char *path, const char *parentID, int object
 		return -1;
 	}
 
-	sprintf(objectID, "%s%s$%X", BROWSEDIR_ID, parentID, object);
+	snprintf(objectID, sizeof(objectID), "%s%s$%X", BROWSEDIR_ID, parentID, object);
 	objname = strdup(name);
 	strip_ext(objname);
 
@@ -1064,14 +1064,15 @@ ScanDirectory(const char *dir, const char *parent, media_types dir_types)
 		snprintf(full_path, PATH_MAX, "%s/%s", dir, namelist[i]->d_name);
 		name = escape_tag(namelist[i]->d_name, 1);
 
-		if (strstr(full_path,"/Download2/InComplete") || strstr(full_path,"/Download2/Seeds") || strstr(full_path,"/Download2/config") || strstr(full_path,"/Download2/action"))
+		if (strstr(full_path,"/Download2/InComplete") || strstr(full_path,"/Download2/Seeds") || strstr(full_path,"/Download2/config") || strstr(full_path,"/Download2/action") ||
+		    (strncmp(name,"asusware",8) == 0) ||	//eric added for have no need to scan asusware folder
+		    (strncmp(name,".minidlna",9) == 0) ||	//sungmin added for have no need to scan minidlna folder
+		    (path_is_dir(full_path) && is_sys_dir(name)))
+		{
+			free(name);
+			free(namelist[i]);
 			continue;
-		if ((strncmp(name,"asusware",8) == 0))//eric added for have no need to scan asusware folder
-			continue;
-		if ((strncmp(name,".minidlna",9) == 0))//sungmin added for have no need to scan minidlna folder
-			continue;
-		if (path_is_dir(full_path) && is_sys_dir(name))
-			continue;
+		}
 
 		if( is_dir(namelist[i]) == 1 )
 		{
@@ -1273,7 +1274,7 @@ start_scanner(void)
 	create_scantag();
 
 	setlocale(LC_COLLATE, "");
-	av_register_all();
+	lav_register_all();
 	av_log_set_level(AV_LOG_PANIC);
 
 	if( GETFLAG(RESCAN_MASK) )
@@ -1291,7 +1292,7 @@ start_scanner(void)
 		{
 			int startID = get_next_available_id("OBJECTS", BROWSEDIR_ID);
 			id = insert_directory(bname, path, BROWSEDIR_ID, "", startID);
-			sprintf(buf, "$%X", startID);
+			snprintf(buf, sizeof(buf), "$%X", startID);
 			parent = buf;
 		}
 		else

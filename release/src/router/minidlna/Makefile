@@ -106,7 +106,8 @@ BASEOBJS = minidlna.o upnphttp.o upnpdescgen.o upnpsoap.o \
 	   upnpreplyparse.o minixml.o \
 	   getifaddr.o process.o upnpglobalvars.o \
 	   options.o minissdp.o uuid.o upnpevents.o \
-	   sql.o utils.o metadata.o scanner.o monitor.o \
+	   sql.o utils.o metadata.o scanner.o monitor.o monitor_inotify.o \
+	   select.o \
 	   tivo_utils.o tivo_beacon.o tivo_commands.o \
 	   containers.o \
 	   avahi.o tagutils/tagutils.o \
@@ -223,9 +224,12 @@ albumart.o: upnpglobalvars.h albumart.h utils.h image_utils.h sql.h log.h
 containers.o: containers.h
 tagutils/tagutils.o: tagutils/tagutils-asf.c tagutils/tagutils-flc.c tagutils/tagutils-plist.c
 tagutils/tagutils.o: tagutils/tagutils-aac.c tagutils/tagutils-asf.h tagutils/tagutils-flc.h tagutils/tagutils-mp3.c tagutils/tagutils-wav.c
+tagutils/tagutils.o: tagutils/tagutils-dsf.c tagutils/tagutils-dsf.h tagutils/tagutils-dff.c tagutils/tagutils-dff.h tagutils/tagutils-pcm.c
 tagutils/tagutils.o: tagutils/tagutils-ogg.c tagutils/tagutils-aac.h tagutils/tagutils.h tagutils/tagutils-mp3.h tagutils/tagutils-ogg.h log.h
 playlist.o: playlist.h
-inotify.o: inotify.h playlist.h
+monitor.o: monitor.h event.h utils.h sql.h log.h playlist.h scanner.h
+monitor_inotify.o: monitor.h event.h utils.h sql.h log.h playlist.h scanner.h
+select.o: event.h log.h
 image_utils.o: image_utils.h
 tivo_utils.o: config.h tivo_utils.h
 tivo_beacon.o: config.h tivo_beacon.h tivo_utils.h
