@@ -119,7 +119,7 @@ static long swap_inode_boot_loader(struct super_block *sb,
 	sbi = EXT4_SB(sb);
 	ei = EXT4_I(inode);
 
-	inode_bl = ext4_iget(sb, EXT4_BOOT_LOADER_INO);
+	inode_bl = ext4_iget_bad(sb, EXT4_BOOT_LOADER_INO);
 	if (IS_ERR(inode_bl)) {
 		err = PTR_ERR(inode_bl);
 		goto swap_boot_out;

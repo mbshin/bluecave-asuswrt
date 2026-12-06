@@ -4174,7 +4174,8 @@ static inline void ext4_iget_extra_inode(struct inode *inode,
 		EXT4_I(inode)->i_inline_off = 0;
 }
 
-struct inode *ext4_iget(struct super_block *sb, unsigned long ino)
+static struct inode *__ext4_iget(struct super_block *sb, unsigned long ino,
+				 bool allow_bad)
 {
 	struct ext4_iloc iloc;
 	struct ext4_inode *raw_inode;
@@ -4406,6 +4407,11 @@ struct inode *ext4_iget(struct super_block *sb, unsigned long ino)
 		EXT4_ERROR_INODE(inode, "bogus i_mode (%o)", inode->i_mode);
 		goto bad_inode;
 	}
+	if (is_bad_inode(inode) && !allow_bad) {
+		ret = -EIO;
+		EXT4_ERROR_INODE(inode, "bad inode without EXT4_IGET_BAD flag");
+		goto bad_inode;
+	}
 	brelse(iloc.bh);
 	ext4_set_inode_flags(inode);
 	unlock_new_inode(inode);
@@ -4415,6 +4421,17 @@ bad_inode:
 	brelse(iloc.bh);
 	iget_failed(inode);
 	return ERR_PTR(ret);
+}
+
+struct inode *ext4_iget(struct super_block *sb, unsigned long ino)
+{
+	return __ext4_iget(sb, ino, false);
+}
+
+/* Like ext4_iget(), but may return a bad inode (EXT4_IGET_BAD upstream) */
+struct inode *ext4_iget_bad(struct super_block *sb, unsigned long ino)
+{
+	return __ext4_iget(sb, ino, true);
 }
 
 struct inode *ext4_iget_normal(struct super_block *sb, unsigned long ino)
