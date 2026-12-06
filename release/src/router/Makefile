@@ -1244,6 +1244,8 @@ ifeq ($(RTCONFIG_SWRT_KVR),y)
 obj-$(RTCONFIG_RALINK) += ralinkiappd
 obj-$(RTCONFIG_LANTIQ) += lantiq_cmd
 endif
+# NG: toolchain libc.so.0 relinked with resolver fixes (see uclibc-resolv/Makefile)
+obj-$(RTCONFIG_LANTIQ) += uclibc-resolv
 ifeq ($(or $(RTCONFIG_HND_ROUTER),$(RTCONFIG_QCA),$(RTCONFIG_LANTIQ),$(RTCONFIG_RALINK)),y)
 obj-y += cryptodev-linux
 endif
@@ -1801,7 +1803,11 @@ else
 	install $(LIBDIR)/libpthread.so.0 $(TARGETDIR)/lib/
 	install $(LIBDIR)/libgcc_s.so.1 $(TARGETDIR)/lib/
 	$(STRIP) $(TARGETDIR)/lib/libgcc_s.so.1
+ifeq ($(RTCONFIG_LANTIQ),y)
+	install uclibc-resolv/libc.so.0 $(TARGETDIR)/lib/
+else
 	install $(LIBDIR)/libc.so.0 $(TARGETDIR)/lib/
+endif
 	install $(LIBDIR)/libdl.so.0 $(TARGETDIR)/lib/
 	install $(LIBDIR)/libm.so.0 $(TARGETDIR)/lib/
 	install $(LIBDIR)/libnsl.so.0 $(TARGETDIR)/lib/
