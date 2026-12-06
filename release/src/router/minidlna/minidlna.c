@@ -308,21 +308,6 @@ getfriendlyname(char *buf, int len)
 #endif
 }
 
-static int
-remove_files(char *path)
-{
-	char *p, cmd[PATH_MAX], buf[PATH_MAX];
-
-	for (p = buf; *path; path++) {
-		*p++ = '\\';
-		*p++ = *path;
-	}
-	*p = '\0';
-	snprintf(cmd, sizeof(cmd), "rm -rf %s/files.db %s/art_cache", buf, buf);
-
-	return ( system(cmd) != 0 ) ? 0 : 1;
-}
-
 static time_t
 _get_dbtime(void)
 {
@@ -364,6 +349,88 @@ open_db(sqlite3 **sq3)
 	return new_db;
 }
 
+/* Recursive deletion function. 'path' is interpreted relative to the
+ * fd 'wherefd' (which can be AT_FDCWD to use the cwd, and also, if
+ * 'path' is an absolute path it doesn't matter what wherefd is).
+ *
+ * If the thing you're trying to delete doesn't even exist, that's all
+ * right. */
+static int
+recursive_delete(int wherefd, const char *path)
+{
+	int fd;
+	DIR *dir;
+	struct dirent *de;
+
+	/* First try to delete the given entry using ordinary unlink */
+	if (unlinkat(wherefd, path, 0) == 0)
+		return 0;
+	/* We just want it gone, so if it's already not there, that's fine */
+	if (errno == ENOENT)
+		return 0;
+	/* Any error _other_ than EISDIR constitutes failure to delete */
+	if (errno != EISDIR)
+		return -1;
+
+	/* OK, it's a directory. Open it to read filenames from. We
+	 * must do this using openat so that it's relative to wherefd,
+	 * and then we pass that fd to fdopendir to make a convenient
+	 * DIR * out of it. Also this means we still have the fd later
+	 * to use for further unlinkat/openat/etc. */
+	fd = openat(wherefd, path, O_RDONLY | O_DIRECTORY);
+	if (fd < 0)
+		return -1;
+	dir = fdopendir(fd);
+	if (dir == NULL) {
+		/* Not sure why fdopendir might fail to handle a
+		 * perfectly good directory fd, but let's be careful
+		 * anyway */
+		close(fd);
+		return -1;
+	}
+
+	/* Now we have a DIR *. Read entries from it and delete them. */
+	while ((de = readdir(dir)) != NULL) {
+		/* Except these two! */
+		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
+			continue;
+
+		/* In the recursive call, we pass the bare leaf
+		 * pathname, and give the fd of the containing
+		 * directory as 'wherefd', which saves us (a)
+		 * allocating a fresh pathname, (b) race conditions
+		 * from repeatedly traversing the path from our
+		 * starting location to here. */
+		if (recursive_delete(fd, de->d_name) != 0) {
+			closedir(dir);
+			return -1;
+		}
+	}
+	closedir(dir);
+
+	/* With any luck, we can now rmdir the directory. */
+	if (unlinkat(wherefd, path, AT_REMOVEDIR) == 0)
+		return 0;
+	/* Again, if somehow it's already vanished by now, fine by us! */
+	if (errno == ENOENT)
+		return 0;
+	/* But any other failure is now fatal: we have no more fallbacks. */
+	return -1;
+}
+
+static int
+clean_cache(void)
+{
+	char path[PATH_MAX];
+	snprintf(path, sizeof(path), "%s/files.db", db_path);
+	if (recursive_delete(AT_FDCWD, path) != 0)
+		return -1;
+	snprintf(path, sizeof(path), "%s/art_cache", db_path);
+	if (recursive_delete(AT_FDCWD, path) != 0)
+		return -1;
+	return 0;
+}
+
 static void
 check_db(sqlite3 *db, int new_db, pid_t *scanner_pid)
 {
@@ -371,7 +438,6 @@ check_db(sqlite3 *db, int new_db, pid_t *scanner_pid)
 	char **result;
 	int i, rows = 0;
 	int ret;
-	int retry_times;
 
 	if (!new_db)
 	{
@@ -425,14 +491,8 @@ rescan:
 				ret, DB_VERSION);
 		sqlite3_close(db);
 
-		retry_times = 0;
-retry:
-		if (!remove_files(db_path)) {
-			if (retry_times++ < 2)
-				goto retry;
-
+		if (clean_cache() != 0)
 			DPRINTF(E_FATAL, L_GENERAL, "Failed to clean old file cache!  Exiting...\n");
-		}
 
 		open_db(&db);
 		if (CreateDatabase() != 0)
@@ -612,7 +672,6 @@ init(int argc, char **argv)
 	uid_t uid = 0;
 	gid_t gid = 0;
 	int error;
-	int retry_times;
 
 	/* first check if "-f" option is used */
 	for (i=2; i<argc; i++)
@@ -962,14 +1021,8 @@ init(int argc, char **argv)
 			SETFLAG(RESCAN_MASK);
 			break;
 		case 'R':
-			retry_times = 0;
-retry:
-			if (!remove_files(db_path)) {
-				if (retry_times++ < 2)
-					goto retry;
-
+			if (clean_cache() != 0)
 				DPRINTF(E_FATAL, L_GENERAL, "Failed to clean old file cache %s. EXITING\n", db_path);
-			}
 			break;
 		case 'u':
 			if (i+1 != argc)
