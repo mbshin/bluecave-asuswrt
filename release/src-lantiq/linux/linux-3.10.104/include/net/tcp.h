@@ -532,6 +532,8 @@ enum tcp_tw_status {
 extern enum tcp_tw_status tcp_timewait_state_process(struct inet_timewait_sock *tw,
 						     struct sk_buff *skb,
 						     const struct tcphdr *th);
+extern void tcp_reqsk_send_challenge_ack(struct sock *sk, struct sk_buff *skb,
+					 struct request_sock *req);
 extern struct sock * tcp_check_req(struct sock *sk,struct sk_buff *skb,
 				   struct request_sock *req,
 				   struct request_sock **prev,
