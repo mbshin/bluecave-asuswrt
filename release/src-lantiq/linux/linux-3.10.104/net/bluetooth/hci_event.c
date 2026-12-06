@@ -1720,6 +1720,12 @@ static void hci_conn_complete_evt(struct hci_dev *hdev, struct sk_buff *skb)
 	struct hci_ev_conn_complete *ev = (void *) skb->data;
 	struct hci_conn *conn;
 
+	if (__le16_to_cpu(ev->handle) > HCI_CONN_HANDLE_MAX) {
+		BT_ERR("%s Ignoring HCI_Connection_Complete for invalid handle",
+		       hdev->name);
+		return;
+	}
+
 	BT_DBG("%s", hdev->name);
 
 	hci_dev_lock(hdev);
@@ -1734,6 +1740,18 @@ static void hci_conn_complete_evt(struct hci_dev *hdev, struct sk_buff *skb)
 			goto unlock;
 
 		conn->type = SCO_LINK;
+	}
+
+	/* The HCI_Connection_Complete event is only sent once per connection.
+	 * Processing it more than once per connection can corrupt kernel memory.
+	 *
+	 * As the connection handle is set here for the first time, it indicates
+	 * whether the connection is already set up.
+	 */
+	if (conn->handle != HCI_CONN_HANDLE_UNSET) {
+		BT_ERR("%s Ignoring HCI_Connection_Complete for existing connection",
+		       hdev->name);
+		goto unlock;
 	}
 
 	if (!ev->status) {
@@ -3034,6 +3052,12 @@ static void hci_sync_conn_complete_evt(struct hci_dev *hdev,
 		return;
 	}
 
+	if (__le16_to_cpu(ev->handle) > HCI_CONN_HANDLE_MAX) {
+		BT_ERR("%s Ignoring HCI_Sync_Conn_Complete for invalid handle",
+		       hdev->name);
+		return;
+	}
+
 	BT_DBG("%s status 0x%2.2x", hdev->name, ev->status);
 
 	hci_dev_lock(hdev);
@@ -3048,6 +3072,18 @@ static void hci_sync_conn_complete_evt(struct hci_dev *hdev,
 			goto unlock;
 
 		conn->type = SCO_LINK;
+	}
+
+	/* The HCI_Synchronous_Connection_Complete event is only sent once per connection.
+	 * Processing it more than once per connection can corrupt kernel memory.
+	 *
+	 * As the connection handle is set here for the first time, it indicates
+	 * whether the connection is already set up.
+	 */
+	if (conn->handle != HCI_CONN_HANDLE_UNSET) {
+		BT_ERR("%s Ignoring HCI_Sync_Conn_Complete event for existing connection",
+		       hdev->name);
+		goto unlock;
 	}
 
 	switch (ev->status) {
@@ -3630,6 +3666,12 @@ static void hci_le_conn_complete_evt(struct hci_dev *hdev, struct sk_buff *skb)
 	struct hci_ev_le_conn_complete *ev = (void *) skb->data;
 	struct hci_conn *conn;
 
+	if (__le16_to_cpu(ev->handle) > HCI_CONN_HANDLE_MAX) {
+		BT_ERR("%s Ignoring HCI_LE_Connection_Complete for invalid handle",
+		       hdev->name);
+		return;
+	}
+
 	BT_DBG("%s status 0x%2.2x", hdev->name, ev->status);
 
 	hci_dev_lock(hdev);
@@ -3648,6 +3690,18 @@ static void hci_le_conn_complete_evt(struct hci_dev *hdev, struct sk_buff *skb)
 			conn->out = true;
 			conn->link_mode |= HCI_LM_MASTER;
 		}
+	}
+
+	/* The HCI_LE_Connection_Complete event is only sent once per connection.
+	 * Processing it more than once per connection can corrupt kernel memory.
+	 *
+	 * As the connection handle is set here for the first time, it indicates
+	 * whether the connection is already set up.
+	 */
+	if (conn->handle != HCI_CONN_HANDLE_UNSET) {
+		BT_ERR("%s Ignoring HCI_Connection_Complete for existing connection",
+		       hdev->name);
+		goto unlock;
 	}
 
 	if (ev->status) {
