@@ -129,6 +129,10 @@ static int fill_dir_block(ext2_filsys fs,
 		dir_offset += rec_len;
 		if (dirent->inode == 0)
 			continue;
+		if ((dirent->name_len & 0xFF) == 0) {
+			fd->err = EXT2_ET_DIR_CORRUPTED;
+			return BLOCK_ABORT;
+		}
 		if (!fd->compress && ((dirent->name_len&0xFF) == 1) &&
 		    (dirent->name[0] == '.'))
 			continue;
@@ -367,6 +371,11 @@ static int duplicate_search_and_fix(e2fsck_t ctx, ext2_filsys fs,
 		}
 		memcpy(new_name, ent->dir->name, ent->dir->name_len & 0xFF);
 		new_len = ent->dir->name_len;
+		if ((new_len & 0xFF) == 0) {
+			/* should never happen */
+			ext2fs_unmark_valid(fs);
+			continue;
+		}
 		mutate_name(new_name, &new_len);
 		for (j=0; j < fd->num_array; j++) {
 			if ((i==j) ||
@@ -873,6 +882,8 @@ void e2fsck_rehash_directories(e2fsck_t ctx)
 				break;
 		}
 		if (ino == ctx->lost_and_found)
+			continue;
+		if (!ext2fs_test_inode_bitmap2(ctx->inode_dir_map, ino))
 			continue;
 		pctx.dir = ino;
 		if (first) {
