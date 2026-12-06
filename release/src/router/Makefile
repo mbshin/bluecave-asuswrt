@@ -7429,26 +7429,19 @@ libical-2.0.0-clean:
 	[ ! -f libical-2.0.0/Makefile ] || $(MAKE) -C libical-2.0.0 clean
 	@rm -f libical-2.0.0/Makefile
 
+# NG19: only libical.so.2 and libicalvcal.so.2 are installed. They are
+# DT_NEEDED by the prebuilt bluez 5.41 (bluetoothd, btmgmt, hciconfig,
+# libbluetooth: -lical -licalvcal in the bluez LDFLAGS, no symbol imported),
+# so the loader needs the files. Nothing needs libical_cxx, libicalss or
+# libicalss_cxx.
 libical-2.0.0-install:
-	install -D libical-2.0.0/lib/libical_cxx.so.2.0.0 $(INSTALLDIR)/libical-2.0.0/usr/lib/libical_cxx.so.2.0.0
 	install -D libical-2.0.0/lib/libical.so.2.0.0 $(INSTALLDIR)/libical-2.0.0/usr/lib/libical.so.2.0.0
-	install -D libical-2.0.0/lib/libicalss_cxx.so.2.0.0 $(INSTALLDIR)/libical-2.0.0/usr/lib/libicalss_cxx.so.2.0.0
-	install -D libical-2.0.0/lib/libicalss.so.2.0.0 $(INSTALLDIR)/libical-2.0.0/usr/lib/libicalss.so.2.0.0
 	install -D libical-2.0.0/lib/libicalvcal.so.2.0.0 $(INSTALLDIR)/libical-2.0.0/usr/lib/libicalvcal.so.2.0.0
-	$(STRIP) $(INSTALLDIR)/libical-2.0.0/usr/lib/libical_cxx.so.2.0.0
 	$(STRIP) $(INSTALLDIR)/libical-2.0.0/usr/lib/libical.so.2.0.0
-	$(STRIP) $(INSTALLDIR)/libical-2.0.0/usr/lib/libicalss_cxx.so.2.0.0
-	$(STRIP) $(INSTALLDIR)/libical-2.0.0/usr/lib/libicalss.so.2.0.0
 	$(STRIP) $(INSTALLDIR)/libical-2.0.0/usr/lib/libicalvcal.so.2.0.0
 	cd $(INSTALLDIR)/libical-2.0.0/usr/lib && \
-		ln -sf libical_cxx.so.2.0.0 libical_cxx.so.2.0 &&\
-		ln -sf libical_cxx.so.2.0.0 libical_cxx.so.2 &&\
 		ln -sf libical.so.2.0.0 libical.so.2.0 &&\
 		ln -sf libical.so.2.0.0 libical.so.2 &&\
-		ln -sf libicalss_cxx.so.2.0.0 libicalss_cxx.so.2.0 &&\
-		ln -sf libicalss_cxx.so.2.0.0 libicalss_cxx.so.2 &&\
-		ln -sf libicalss.so.2.0.0 libicalss.so.2.0 &&\
-		ln -sf libicalss.so.2.0.0 libicalss.so.2 &&\
 		ln -sf libicalvcal.so.2.0.0 libicalvcal.so.2.0 &&\
 		ln -sf libicalvcal.so.2.0.0 libicalvcal.so.2
 
