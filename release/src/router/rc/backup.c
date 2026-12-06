@@ -43,6 +43,7 @@
 #include <time.h>
 #include <dirent.h>
 #include <fnmatch.h>
+#include <glob.h>
 #include <limits.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -797,6 +798,40 @@ static int ngb_cfg_product(const char *path, char *prod, size_t len)
 	return ret;
 }
 
+/*
+ * Is any existing path matching the glob pattern a symlink? busybox tar
+ * lists a name with control or non-printable characters with a '?' for
+ * each of them (CVE-2025-46394 fix), so such a listed name stands for
+ * every name that has any characters in those places.
+ */
+static int ngb_glob_symlink(const char *path)
+{
+	char pat[2 * PATH_MAX];
+	char *d = pat;
+	glob_t g;
+	struct stat st;
+	size_t i;
+	int r = 0;
+
+	for (; *path && d < pat + sizeof(pat) - 3; path++) {
+		if (*path == '?') {
+			*d++ = '*';
+			continue;
+		}
+		if (*path == '*' || *path == '[' || *path == '\\')
+			*d++ = '\\';
+		*d++ = *path;
+	}
+	*d = 0;
+	if (glob(pat, 0, NULL, &g) != 0)
+		return 0;
+	for (i = 0; i < g.gl_pathc; i++)
+		if (lstat(g.gl_pathv[i], &st) == 0 && S_ISLNK(st.st_mode))
+			r = 1;
+	globfree(&g);
+	return r;
+}
+
 /* is any leading component of name (below /jffs) an existing symlink? */
 static int ngb_jffs_symlink_prefix(const char *name)
 {
@@ -806,7 +841,7 @@ static int ngb_jffs_symlink_prefix(const char *name)
 
 	for (s = strchr(name, '/'); s; s = strchr(s + 1, '/')) {
 		snprintf(p, sizeof(p), NGB_JFFS "/%.*s", (int) (s - name), name);
-		if (lstat(p, &st) == 0 && S_ISLNK(st.st_mode))
+		if (strchr(p, '?') ? ngb_glob_symlink(p) : (lstat(p, &st) == 0 && S_ISLNK(st.st_mode)))
 			return 1;
 	}
 	return 0;
