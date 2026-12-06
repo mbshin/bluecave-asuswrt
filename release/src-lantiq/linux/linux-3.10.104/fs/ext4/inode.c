@@ -2237,6 +2237,16 @@ static int ext4_writepage(struct page *page,
 	else
 		len = PAGE_CACHE_SIZE;
 
+	/* Should never happen but for bugs in other kernel subsystems */
+	if (!page_has_buffers(page)) {
+		ext4_warning(inode->i_sb,
+			     "inode %lu: page %lu does not have buffers attached",
+			     inode->i_ino, page->index);
+		ClearPageDirty(page);
+		unlock_page(page);
+		return 0;
+	}
+
 	page_bufs = page_buffers(page);
 	/*
 	 * We cannot do block allocation or other extent handling in this
@@ -2384,6 +2394,24 @@ static int write_cache_pages_da(handle_t *handle,
 
 			wait_on_page_writeback(page);
 			BUG_ON(PageWriteback(page));
+
+			/*
+			 * Should never happen but for buggy code in
+			 * other subsystems that call
+			 * set_page_dirty() without properly warning
+			 * the file system first.  See [1] for more
+			 * information.
+			 *
+			 * [1] https://lore.kernel.org/linux-mm/20180103100430.GE4911@quack2.suse.cz
+			 */
+			if (!page_has_buffers(page)) {
+				ext4_warning(inode->i_sb,
+					     "inode %lu: page %lu does not have buffers attached",
+					     inode->i_ino, page->index);
+				ClearPageDirty(page);
+				unlock_page(page);
+				continue;
+			}
 
 			/*
 			 * If we have inline data and arrive here, it means that
