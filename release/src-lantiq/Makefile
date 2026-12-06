@@ -71,7 +71,7 @@ export PATH := $(RELEASEDIR)/tools:$(SRCBASE)/ctools:$(PATH)
 export SWRT_VER := $(SWRT_VER_MAJOR)$(SWRT_VER_MINOR)
 # bluecave-ng: tag our builds (EXTENDNO/IMGNAME become BLUECAVE_NG<n>_R5.2.9-g<sha>).
 # RT_FWVER (SWRT_VER_MINOR) is left alone so SWRT version comparisons are unaffected.
-BLUECAVE_NG_VER ?= 17
+BLUECAVE_NG_VER ?= 18
 ifeq ($(SWRT_NAME),BLUECAVE)
 export SWRTVER := $(SWRT_NAME)_NG$(BLUECAVE_NG_VER)_$(SWRT_VER)
 else
