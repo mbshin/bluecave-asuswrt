@@ -1652,7 +1652,12 @@ static void security_timeout(struct work_struct *work)
 
 	if (test_and_clear_bit(HCI_CONN_LE_SMP_PEND, &conn->hcon->flags)) {
 		smp_chan_destroy(conn);
-		l2cap_conn_del(conn->hcon, ETIMEDOUT);
+		/* Don't tear the connection down from this (system
+		 * workqueue) context, it would race with the HCI RX/TX
+		 * work using it; disconnect and let the Disconnection
+		 * Complete event delete it.
+		 */
+		hci_disconnect(conn->hcon, HCI_ERROR_AUTH_FAILURE);
 	}
 }
 
