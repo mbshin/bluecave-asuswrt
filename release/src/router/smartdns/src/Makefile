@@ -28,6 +28,10 @@ CFLAGS +=-I./include -I$(TOP)/openssl/include
 CFLAGS += -DBASE_FILE_NAME='"$(notdir $<)"'
 CFLAGS += -I$(STAGEDIR)/usr/include
 CFLAGS += -DSMARTDNS_VERION='"$(SWRT_VER_MINOR)"'
+# Lantiq gcc 4.8 defaults to gnu89; the code uses C99 for-loop declarations
+ifeq ($(RTCONFIG_LANTIQ),y)
+CFLAGS += -std=gnu99
+endif
 
 CXXFLAGS=-O2 -g -Wall -std=c++11 
 CXXFLAGS +=-Iinclude
@@ -43,10 +47,6 @@ ifeq ($(BUILD_NAME), $(filter $(BUILD_NAME), RT-AC88U RT-AC3100 RT-AC3200 RT-AC6
 #toolchain is too old
 all:
 	cp ./smartdns_arm ./smartdns
-
-else ifeq ($(BUILD_NAME), $(filter $(BUILD_NAME), BLUECAVE))
-all:
-	cp ./smartdns_mips ./smartdns
 
 else
 all: $(BIN)

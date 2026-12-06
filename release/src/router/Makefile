@@ -7353,7 +7353,7 @@ wireguard-tools-install: wireguard-tools
 endif
 
 ifeq ($(RTCONFIG_SMARTDNS),y)
-smartdns:
+smartdns: openssl
 	$(MAKE) $(PARALLEL_BUILD) -C smartdns/src
 
 smartdns-clean:
