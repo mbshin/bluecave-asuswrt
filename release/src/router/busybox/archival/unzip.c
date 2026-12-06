@@ -632,7 +632,7 @@ int unzip_main(int argc, char **argv)
 		unzip_skip(zip_header.formatted.extra_len);
 
 		/* Guard against "/abspath", "/../" and similar attacks */
-		overlapping_strcpy(dst_fn, strip_unsafe_prefix(dst_fn));
+		strip_unsafe_prefix(dst_fn);
 
 		/* Filter zip entries */
 		if (find_list_entry(zreject, dst_fn)

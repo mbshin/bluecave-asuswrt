@@ -129,6 +129,7 @@ char FAST_FUNC get_header_ar(archive_handle_t *archive_handle)
 		if (archive_handle->dpkg__sub_archive) {
 			while (archive_handle->dpkg__action_data_subarchive(archive_handle->dpkg__sub_archive) == EXIT_SUCCESS)
 				continue;
+			create_links_from_list(archive_handle->dpkg__sub_archive->link_placeholders);
 		} else
 #endif
 			archive_handle->action_data(archive_handle);
