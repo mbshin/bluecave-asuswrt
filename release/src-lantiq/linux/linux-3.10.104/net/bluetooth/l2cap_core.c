@@ -1176,6 +1176,16 @@ static bool l2cap_check_enc_key_size(struct hci_conn *hcon)
 		hcon->enc_key_size >= HCI_MIN_ENC_KEY_SIZE);
 }
 
+/* For incoming connections: true if the link is encrypted with a key
+ * that is known to be too short. While HCI_Read_Encryption_Key_Size is
+ * still pending (enc_key_size 0), hci_conn_security() keeps the channel
+ * pending and l2cap_security_cfm() checks the size once it is known.
+ */
+static bool l2cap_enc_key_size_too_small(struct hci_conn *hcon)
+{
+	return hcon->enc_key_size && !l2cap_check_enc_key_size(hcon);
+}
+
 static void l2cap_do_start(struct l2cap_chan *chan)
 {
 	struct l2cap_conn *conn = chan->conn;
@@ -1305,7 +1315,12 @@ static void l2cap_conn_start(struct l2cap_conn *conn)
 
 			if (l2cap_chan_check_security(chan)) {
 				lock_sock(sk);
-				if (test_bit(BT_SK_DEFER_SETUP,
+				if (l2cap_enc_key_size_too_small(conn->hcon)) {
+					__l2cap_state_change(chan, BT_DISCONN);
+					__set_chan_timer(chan, L2CAP_DISC_TIMEOUT);
+					rsp.result = __constant_cpu_to_le16(L2CAP_CR_SEC_BLOCK);
+					rsp.status = __constant_cpu_to_le16(L2CAP_CS_NO_INFO);
+				} else if (test_bit(BT_SK_DEFER_SETUP,
 					     &bt_sk(sk)->flags)) {
 					rsp.result = __constant_cpu_to_le16(L2CAP_CR_PEND);
 					rsp.status = __constant_cpu_to_le16(L2CAP_CS_AUTHOR_PEND);
@@ -3837,7 +3852,8 @@ static struct l2cap_chan *l2cap_connect(struct l2cap_conn *conn,
 
 	/* Check if the ACL is secure enough (if not SDP) */
 	if (psm != __constant_cpu_to_le16(L2CAP_PSM_SDP) &&
-	    !hci_conn_check_link_mode(conn->hcon)) {
+	    (!hci_conn_check_link_mode(conn->hcon) ||
+	     l2cap_enc_key_size_too_small(conn->hcon))) {
 		conn->disc_reason = HCI_ERROR_AUTH_FAILURE;
 		result = L2CAP_CR_SEC_BLOCK;
 		goto response;
