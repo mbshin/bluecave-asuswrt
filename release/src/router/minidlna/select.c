@@ -83,6 +83,7 @@ select_fini(void)
 
 	free(events);
 	events = NULL;
+	nevents = 0;
 }
 
 static int
@@ -114,6 +115,16 @@ select_add(struct event *ev)
 static int
 select_del(struct event *ev, int flags)
 {
+
+	/*
+	 * Nothing to do if the event is not registered: it was already
+	 * deleted, or select_fini() has been called, which happens in a
+	 * child forked by process_fork() before it closes its sockets.
+	 */
+	if (events == NULL || ev->index < 0) {
+		ev->index = -1;
+		return (0);
+	}
 
 	assert(ev->fd < FD_SETSIZE);
 
