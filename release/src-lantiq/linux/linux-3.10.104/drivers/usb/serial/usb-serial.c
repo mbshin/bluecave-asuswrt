@@ -1112,12 +1112,17 @@ static void usb_serial_disconnect(struct usb_interface *interface)
 			usb_serial_port_poison_urbs(port);
 			wake_up_interruptible(&port->port.delta_msr_wait);
 			cancel_work_sync(&port->work);
-			if (device_is_registered(&port->dev))
-				device_del(&port->dev);
 		}
 	}
+
 	if (serial->type->disconnect)
 		serial->type->disconnect(serial);
+
+	for (i = 0; i < serial->num_ports; ++i) {
+		port = serial->port[i];
+		if (port && device_is_registered(&port->dev))
+			device_del(&port->dev);
+	}
 
 	/* let the last holder of this object cause it to be cleaned up */
 	usb_serial_put(serial);
