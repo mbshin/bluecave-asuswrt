@@ -422,11 +422,11 @@ int hci_conn_del(struct hci_conn *conn)
 
 	BT_DBG("%s hcon %p handle %d", hdev->name, conn, conn->handle);
 
-	del_timer(&conn->idle_timer);
+	del_timer_sync(&conn->idle_timer);
 
 	cancel_delayed_work_sync(&conn->disc_work);
 
-	del_timer(&conn->auto_accept_timer);
+	del_timer_sync(&conn->auto_accept_timer);
 
 	if (conn->type == ACL_LINK) {
 		struct hci_conn *sco = conn->link;
@@ -449,6 +449,11 @@ int hci_conn_del(struct hci_conn *conn)
 	}
 
 	hci_chan_list_flush(conn);
+
+	/* hci_chan_del() drops the connection and may have queued
+	 * disc_work again; 3.10 has no disable_delayed_work_sync().
+	 */
+	cancel_delayed_work_sync(&conn->disc_work);
 
 	if (conn->amp_mgr)
 		amp_mgr_put(conn->amp_mgr);
