@@ -935,16 +935,28 @@ static void l2cap_sock_cleanup_listen(struct sock *parent)
 
 	BT_DBG("parent %p", parent);
 
-	/* Close not yet accepted channels */
+	/* Close not yet accepted channels.
+	 *
+	 * l2cap_chan_close() removes the channel from conn->chan_l, which
+	 * must be done under conn->chan_lock, but that can't be taken here
+	 * under the parent sk lock (the receive path takes chan_lock and
+	 * then the parent sk lock). Schedule l2cap_chan_timeout() instead:
+	 * it takes conn->chan_lock and the channel lock in the right order,
+	 * closes the channel and kills the socket via ops->close.
+	 */
 	while ((sk = bt_accept_dequeue(parent, NULL))) {
 		struct l2cap_chan *chan = l2cap_pi(sk)->chan;
+		bool kill = false;
 
 		l2cap_chan_lock(chan);
-		__clear_chan_timer(chan);
-		l2cap_chan_close(chan, ECONNRESET);
+		if (chan->conn)
+			__set_chan_timer(chan, 0);
+		else
+			kill = true;	/* already removed by l2cap_conn_del() */
 		l2cap_chan_unlock(chan);
 
-		l2cap_sock_kill(sk);
+		if (kill)
+			l2cap_sock_kill(sk);
 	}
 }
 
