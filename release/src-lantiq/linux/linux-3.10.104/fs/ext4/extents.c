@@ -4538,12 +4538,14 @@ long ext4_fallocate(struct file *file, int mode, loff_t offset, loff_t len)
 	if (mode & ~(FALLOC_FL_KEEP_SIZE | FALLOC_FL_PUNCH_HOLE))
 		return -EOPNOTSUPP;
 
-	if (mode & FALLOC_FL_PUNCH_HOLE)
-		return ext4_punch_hole(file, offset, len);
-
+	mutex_lock(&inode->i_mutex);
 	ret = ext4_convert_inline_data(inode);
+	mutex_unlock(&inode->i_mutex);
 	if (ret)
 		return ret;
+
+	if (mode & FALLOC_FL_PUNCH_HOLE)
+		return ext4_punch_hole(file, offset, len);
 
 	/*
 	 * currently supporting (pre)allocate mode for extent-based
