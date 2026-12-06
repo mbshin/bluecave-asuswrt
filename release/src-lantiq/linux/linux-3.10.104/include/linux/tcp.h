@@ -393,6 +393,11 @@ struct tcp_sock {
 		close_it:1,	/* Must close socket in mptcp_data_ready? */
 		closing:1;
 	struct mptcp_tcp_sock *mptcp;
+	/* bytes acked so far, saturating at U32_MAX (only compared against
+	 * max_window).  Placed in the tail padding: sizeof(struct tcp_sock)
+	 * and all other offsets are unchanged for prebuilt modules.
+	 */
+	u32	bytes_acked;
 #ifdef CONFIG_MPTCP
 	struct hlist_nulls_node tk_table;
 	u32		mptcp_loc_token;
