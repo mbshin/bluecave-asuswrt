@@ -336,6 +336,9 @@ OBJS += backup.o
 OBJS += harden.o
 OBJS += adblock.o
 OBJS += localdns.o
+ifeq ($(RTCONFIG_BT_CONN),y)
+OBJS += ngbt.o
+endif
 ifeq ($(RTCONFIG_WIREGUARD),y)
 OBJS += wireguard.o wgclient.o
 endif

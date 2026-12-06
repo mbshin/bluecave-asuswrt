@@ -3135,6 +3135,8 @@ struct nvram_tuple router_defaults[] = {
 #ifdef RTCONFIG_BT_CONN
 	{ "bt_wanport", "", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
 	{ "bt_user_place", "", CKN_STR64, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
+	/* NG: 1 keeps Bluetooth (BLE setup, dbus-daemon, hci0) after the router is set up (rc/ngbt.c) */
+	{ "ng_bt_keep", "0", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
 #endif /* RTCONFIG_BT_CONN */
 #ifdef RTCONFIG_LP5523
 	{ "lp55xx_lp5523_user_enable", "0", CKN_STR_DEFAULT, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },

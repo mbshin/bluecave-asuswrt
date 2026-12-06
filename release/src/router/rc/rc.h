@@ -1856,6 +1856,10 @@ extern void PMS_Init_Database();
 #if defined (RTCONFIG_BT_CONN)
 extern void start_bluetooth_service(void);
 extern void stop_bluetooth_service(void);
+/* ngbt.c: Bluetooth (BLE setup) only until the router is set up (nvram ng_bt_keep) */
+extern int ng_bt_keep(void);
+extern int ng_bt_wanted(void);
+extern void ng_bt_watchdog(void);
 #endif	/* RTCONFIG_BT_CONN */
 #if defined (RTCONFIG_DETWAN)
 extern int string_remove(char *string, const char *match);

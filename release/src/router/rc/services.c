@@ -6428,7 +6428,8 @@ void start_bluetooth_service(void)
 	int retry=0;
 
 #if defined(BLUECAVE)
-	if(nvram_get_int("x_Setting") == 1){
+	/* x_Setting=1 (stock), or an AiMesh node unless ng_bt_keep=1 */
+	if (!ng_bt_wanted()) {
 		_dprintf("BLE: skip start_bluetooth_service\n");
 		return;
 	}
@@ -8852,7 +8853,9 @@ start_services(void)
 #endif
 
 #if defined(RTCONFIG_BT_CONN)
-	start_dbus_daemon();
+	/* only bluetoothd uses it: not once the router is set up (ngbt.c) */
+	if (ng_bt_keep() || ng_bt_wanted())
+		start_dbus_daemon();
 #endif
 
 	start_ecoguard();

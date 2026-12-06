@@ -7514,6 +7514,7 @@ void watchdog(int sig)
 #endif 
 #if defined(RTCONFIG_BT_CONN)
 	bt_turn_off_service();
+	ng_bt_watchdog();
 #endif
 #if (defined(PLN12) || defined(PLAC56) || defined(PLAC66U))
 	client_check();
