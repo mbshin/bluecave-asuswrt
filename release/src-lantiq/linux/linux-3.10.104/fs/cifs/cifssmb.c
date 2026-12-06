@@ -1721,7 +1721,14 @@ CIFSSMBRead(const unsigned int xid, struct cifs_io_parms *io_parms,
 		rc = -EIO;
 		*nbytes = 0;
 	} else {
-		int data_length = le16_to_cpu(pSMBr->DataLengthHigh);
+		unsigned int data_length = le16_to_cpu(pSMBr->DataLengthHigh);
+		__u16 data_offset = le16_to_cpu(pSMBr->DataOffset);
+		/*
+		 * DataOffset is relative to hdr.Protocol, which follows the
+		 * 4-byte RFC1002 length that iov_len and sizeof(*pSMBr)
+		 * include in this tree.
+		 */
+		size_t rsp_len = iov[0].iov_len - 4;
 		data_length = data_length << 16;
 		data_length += le16_to_cpu(pSMBr->DataLength);
 		*nbytes = data_length;
@@ -1729,13 +1736,20 @@ CIFSSMBRead(const unsigned int xid, struct cifs_io_parms *io_parms,
 		/*check that DataLength would not go beyond end of SMB */
 		if ((data_length > CIFSMaxBufSize)
 				|| (data_length > count)) {
-			cifs_dbg(FYI, "bad length %d for count %d\n",
-				 data_length, count);
+			cifs_dbg(FYI, "%s: bad length %u for count %u\n",
+				 __func__, data_length, count);
+			rc = -EIO;
+			*nbytes = 0;
+		} else if (data_offset < sizeof(*pSMBr) - 4 ||
+			   (size_t)data_offset + data_length > rsp_len) {
+			/* check that the data lies within the received response */
+			cifs_dbg(FYI, "%s: bad data offset %u length %u for response of %zu\n",
+				 __func__, data_offset, data_length, rsp_len);
 			rc = -EIO;
 			*nbytes = 0;
 		} else {
-			pReadData = (char *) (&pSMBr->hdr.Protocol) +
-					le16_to_cpu(pSMBr->DataOffset);
+			/* hdr.Protocol is 4 bytes into the buffer */
+			pReadData = (char *)pSMBr + 4 + data_offset;
 /*			if (rc = copy_to_user(buf, pReadData, data_length)) {
 				cifs_dbg(VFS, "Faulting on read rc = %d\n",rc);
 				rc = -EFAULT;
