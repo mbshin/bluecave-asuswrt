@@ -646,7 +646,7 @@ obj-$(RTCONFIG_BT_CONN) += rtk_hciattach
 obj-$(RTCONFIG_BT_CONN) += rtk_bluetooth_firmware
 endif
 obj-$(RTCONFIG_BT_CONN) += libiconv-1.14
-obj-$(RTCONFIG_BT_CONN) += expat-2.7.5
+obj-$(RTCONFIG_BT_CONN) += expat-2.11.0
 obj-$(RTCONFIG_BT_CONN) += dbus-1.8.8
 obj-$(RTCONFIG_BT_CONN) += libffi-3.0.11
 obj-$(RTCONFIG_BT_CONN) += zlib
@@ -1063,7 +1063,7 @@ obj-$(RTCONFIG_TIMEMACHINE) += db-4.8.30
 obj-$(RTCONFIG_TIMEMACHINE) += netatalk-3.0.5
 ifeq ($(or $(RTCONFIG_TIMEMACHINE),$(RTCONFIG_MDNS)),y)
 obj-y += libdaemon
-obj-y += expat-2.7.5
+obj-y += expat-2.11.0
 obj-y += avahi
 else
 ifeq ($(or $(RTCONFIG_MEDIA_SERVER),$(RTCONFIG_BWDPI)),y)
@@ -6006,30 +6006,34 @@ netatalk-3.0.5-clean:
 hndck:
 	echo $(obj-y)
 
-# expat 2.7.5 (NG17, was 2.0.1): same features as before (XML_DTD, XML_NS,
-# XML_CONTEXT_BYTES=1024), hash salt from /dev/urandom (uClibc 0.9.33 has no
-# getrandom), SONAME stays libexpat.so.1. --without-docbook/examples/tests only
-# skip build-time extras.
-expat-2.7.5/stamp-h1:
-	cd $(TOP)/expat-2.7.5 && \
-	$(CONFIGURE) --prefix=/usr --without-docbook --without-examples --without-tests
+# expat 2.11.0 (NG17, was 2.0.1): same features as before (XML_DTD, XML_NS,
+# XML_CONTEXT_BYTES=1024), SONAME stays libexpat.so.1. uClibc 0.9.33 has no
+# getrandom, so the hash salt comes from /dev/urandom (--with-dev-urandom; the
+# O_CLOEXEC fallback is in lib/random_dev_urandom.c). -Os like the other small
+# libs. xmlwf was never installed and needs O_NOFOLLOW (hidden by uClibc too):
+# --without-xmlwf. --without-docbook/examples/tests skip build-time extras.
+expat-2.11.0/stamp-h1:
+	cd $(TOP)/expat-2.11.0 && \
+	CFLAGS="-Os $(CFLAGS)" \
+	$(CONFIGURE) --prefix=/usr --with-dev-urandom \
+		--without-xmlwf --without-docbook --without-examples --without-tests
 	touch $@
 
-expat-2.7.5: expat-2.7.5/stamp-h1
+expat-2.11.0: expat-2.11.0/stamp-h1
 	@$(SEP)
-	@$(MAKE) $(PARALLEL_BUILD) -C expat-2.7.5 && $(MAKE) $@-stage
+	@$(MAKE) $(PARALLEL_BUILD) -C expat-2.11.0 && $(MAKE) $@-stage
 	sed 's|/usr/lib|$(STAGEDIR)/usr/lib|g' -i $(STAGEDIR)/usr/lib/libexpat.la
 
-expat-2.7.5-install: expat-2.7.5
-	install -D expat-2.7.5/lib/.libs/libexpat.so.1.11.3 $(INSTALLDIR)/expat-2.7.5/usr/lib/libexpat.so.1.11.3
-	$(STRIP) $(INSTALLDIR)/expat-2.7.5/usr/lib/libexpat.so.1.11.3
-	cd $(INSTALLDIR)/expat-2.7.5/usr/lib && ln -sf libexpat.so.1.11.3 libexpat.so.1
+expat-2.11.0-install: expat-2.11.0
+	install -D expat-2.11.0/lib/.libs/libexpat.so.1.14.0 $(INSTALLDIR)/expat-2.11.0/usr/lib/libexpat.so.1.14.0
+	$(STRIP) $(INSTALLDIR)/expat-2.11.0/usr/lib/libexpat.so.1.14.0
+	cd $(INSTALLDIR)/expat-2.11.0/usr/lib && ln -sf libexpat.so.1.14.0 libexpat.so.1
 
-expat-2.7.5-clean:
-	-@$(MAKE) -C expat-2.7.5 clean
-	@rm -f expat-2.7.5/stamp-h1
+expat-2.11.0-clean:
+	-@$(MAKE) -C expat-2.11.0 clean
+	@rm -f expat-2.11.0/stamp-h1
 
-avahi: expat-2.7.5 libdaemon avahi/Makefile
+avahi: expat-2.11.0 libdaemon avahi/Makefile
 	@$(SEP)
 	@$(MAKE) $(PARALLEL_BUILD) -C $@
 
@@ -6071,7 +6075,7 @@ avahi-clean:
 	@rm -f avahi/Makefile
 
 #avahi-0.6.31
-avahi-0.6.31: shared nvram$(BCMEX)$(EX7) expat-2.7.5 libdaemon avahi-0.6.31/Makefile
+avahi-0.6.31: shared nvram$(BCMEX)$(EX7) expat-2.11.0 libdaemon avahi-0.6.31/Makefile
 	@$(SEP)
 	@$(MAKE) $(PARALLEL_BUILD) -C avahi-0.6.31
 
@@ -7516,7 +7520,7 @@ dbus-1.8.8/stamp-h1:
 		LDFLAGS="-L$(STAGEDIR)/usr/lib -ldl -lpthread -L$(STAGEDIR)/usr/local/lib -ldl -lpthread"
 	touch $@
 
-dbus-1.8.8: expat-2.7.5 dbus-1.8.8/stamp-h1
+dbus-1.8.8: expat-2.11.0 dbus-1.8.8/stamp-h1
 	$(MAKE) $(PARALLEL_BUILD) -C $@ && $(MAKE) $@-stage
 
 dbus-1.8.8-clean:
@@ -8227,7 +8231,7 @@ mcpd: bcm_util bcmmcast bridgeutil bcm_flashutil
 
 .PHONY : mcpd
 
-#bcm_sslconf: expat-2.7.5 openssl
+#bcm_sslconf: expat-2.11.0 openssl
 #	$(MAKE) -C bcm_sslconf
 
 #.PHONY : bcm_sslconf
