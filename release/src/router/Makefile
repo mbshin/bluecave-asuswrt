@@ -647,7 +647,7 @@ obj-$(RTCONFIG_BT_CONN) += rtk_bluetooth_firmware
 endif
 obj-$(RTCONFIG_BT_CONN) += libiconv-1.14
 obj-$(RTCONFIG_BT_CONN) += expat-2.11.0
-obj-$(RTCONFIG_BT_CONN) += dbus-1.8.8
+obj-$(RTCONFIG_BT_CONN) += dbus-1.14.10
 obj-$(RTCONFIG_BT_CONN) += libffi-3.0.11
 obj-$(RTCONFIG_BT_CONN) += zlib
 obj-$(RTCONFIG_BT_CONN) += glib-2.37.7
@@ -7523,39 +7523,52 @@ readline-6.2-install: readline-6.2
 		ln -sf libreadline.so.6.2 libreadline.so.6 &&\
 		ln -sf libreadline.so.6.2 libreadline.so
 
-dbus-1.8.8/stamp-h1:
-	cd dbus-1.8.8 && ./autogen.sh --no-configure
-	cd dbus-1.8.8 && $(CONFIGURE)\
+# dbus 1.14.10 (release tarball with its generated autotools files, plus the
+# CVE-2026-128987 and CVE-2026-120749 fixes from 1.16.4), bluecave-ng.
+# git checkouts give every file the same mtime: keep make from rerunning automake.
+# 1.14 drops --disable-nls, --disable-abstract-sockets and --with-xml (expat only);
+# its new optional features are disabled so nothing from the build host is picked up.
+dbus-1.14.10/stamp-h1:
+	cd dbus-1.14.10 && touch aclocal.m4 && sleep 1 && \
+		touch configure config.h.in && sleep 1 && \
+		find . -name Makefile.in -exec touch {} +
+	cd dbus-1.14.10 && $(CONFIGURE)\
 		--prefix=/usr --exec-prefix=/usr --bindir=/usr/bin --sbindir=/usr/sbin --libexecdir=/usr/lib --sysconfdir=/etc \
-		--datadir=/usr/share --localstatedir=/var --mandir=/usr/man --infodir=/usr/info --disable-nls --disable-abstract-sockets --disable-ansi --disable-asserts \
-		--disable-console-owner-file --disable-doxygen-docs --disable-compiler_coverage --disable-selinux --disable-tests --disable-verbose-mode --disable-xml-docs --with-xml=expat \
+		--datadir=/usr/share --localstatedir=/var --mandir=/usr/man --infodir=/usr/info --disable-ansi --disable-asserts \
+		--disable-console-owner-file --disable-doxygen-docs --disable-xml-docs --disable-ducktype-docs --disable-code-coverage \
+		--disable-selinux --disable-apparmor --disable-libaudit --disable-systemd --disable-user-session \
+		--disable-tests --disable-verbose-mode --disable-stats --disable-x11-autolaunch \
 		--with-dbus-user=root --with-dbus-daemondir=/usr/sbin --with-system-socket=/var/run/dbus/system_bus_socket --with-system-pid-file=/var/run/dbus.pid \
 		--without-x --libexecdir=/usr/lib/dbus-1 \
 		CFLAGS="-I$(STAGEDIR)/usr/include -I$(STAGEDIR)/usr/local/include" \
 		LDFLAGS="-L$(STAGEDIR)/usr/lib -ldl -lpthread -L$(STAGEDIR)/usr/local/lib -ldl -lpthread"
 	touch $@
 
-dbus-1.8.8: expat-2.11.0 dbus-1.8.8/stamp-h1
-	$(MAKE) $(PARALLEL_BUILD) -C $@ && $(MAKE) $@-stage
+# 1.14 reads its default config from $(datadir)/dbus-1 (/usr/share/dbus-1/system.conf);
+# the firmware ships complete configs in /etc/dbus-1 (etc_dbus-1, copied from /rom/etc)
+dbus-1.14.10: expat-2.11.0 dbus-1.14.10/stamp-h1
+	$(MAKE) $(PARALLEL_BUILD) -C $@ dbusdatadir=/etc/dbus-1 && $(MAKE) $@-stage
 
-dbus-1.8.8-clean:
-	[ ! -f dbus-1.8.8/Makefile ] || $(MAKE) -C dbus-1.8.8 distclean
-	@rm -f dbus-1.8.8/stamp-h1
+dbus-1.14.10-clean:
+	[ ! -f dbus-1.14.10/Makefile ] || $(MAKE) -C dbus-1.14.10 distclean
+	@rm -f dbus-1.14.10/stamp-h1
 
-dbus-1.8.8-install: dbus-1.8.8
-	install -D dbus-1.8.8/dbus/.libs/libdbus-1.so.3.8.7 $(INSTALLDIR)/dbus-1.8.8/usr/lib/libdbus-1.so.3.8.7
-	install -D dbus-1.8.8/bus/dbus-daemon $(INSTALLDIR)/dbus-1.8.8/usr/sbin/dbus-daemon
-	install -D dbus-1.8.8/tools/dbus-launch $(INSTALLDIR)/dbus-1.8.8/usr/bin/dbus-launch
-	install -D dbus-1.8.8/tools/.libs/dbus-uuidgen $(INSTALLDIR)/dbus-1.8.8/usr/bin/dbus-uuidgen
+# dbus-daemon, dbus-launch and dbus-uuidgen now link libdbus-1.so: install the
+# real binaries from .libs, not the libtool wrapper scripts
+dbus-1.14.10-install: dbus-1.14.10
+	install -D dbus-1.14.10/dbus/.libs/libdbus-1.so.3.32.4 $(INSTALLDIR)/dbus-1.14.10/usr/lib/libdbus-1.so.3.32.4
+	install -D dbus-1.14.10/bus/.libs/dbus-daemon $(INSTALLDIR)/dbus-1.14.10/usr/sbin/dbus-daemon
+	install -D dbus-1.14.10/tools/.libs/dbus-launch $(INSTALLDIR)/dbus-1.14.10/usr/bin/dbus-launch
+	install -D dbus-1.14.10/tools/.libs/dbus-uuidgen $(INSTALLDIR)/dbus-1.14.10/usr/bin/dbus-uuidgen
 	install -d $(TARGETDIR)/rom/etc/dbus-1
-	@cp -af dbus-1.8.8/etc_dbus-1/* $(TARGETDIR)/rom/etc/dbus-1/
-	$(STRIP) $(INSTALLDIR)/dbus-1.8.8/usr/lib/libdbus-1.so.3.8.7
-	$(STRIP) $(INSTALLDIR)/dbus-1.8.8/usr/sbin/dbus-daemon
-	$(STRIP) $(INSTALLDIR)/dbus-1.8.8/usr/bin/dbus-launch
-	$(STRIP) $(INSTALLDIR)/dbus-1.8.8/usr/bin/dbus-uuidgen
-	cd $(INSTALLDIR)/dbus-1.8.8/usr/lib && \
-		ln -sf libdbus-1.so.3.8.7 libdbus-1.so.3 && \
-		ln -sf libdbus-1.so.3.8.7 libdbus-1.so
+	@cp -af dbus-1.14.10/etc_dbus-1/* $(TARGETDIR)/rom/etc/dbus-1/
+	$(STRIP) $(INSTALLDIR)/dbus-1.14.10/usr/lib/libdbus-1.so.3.32.4
+	$(STRIP) $(INSTALLDIR)/dbus-1.14.10/usr/sbin/dbus-daemon
+	$(STRIP) $(INSTALLDIR)/dbus-1.14.10/usr/bin/dbus-launch
+	$(STRIP) $(INSTALLDIR)/dbus-1.14.10/usr/bin/dbus-uuidgen
+	cd $(INSTALLDIR)/dbus-1.14.10/usr/lib && \
+		ln -sf libdbus-1.so.3.32.4 libdbus-1.so.3 && \
+		ln -sf libdbus-1.so.3.32.4 libdbus-1.so
 
 GLIB_2.37.7_CONF=
 ifeq ($(RTCONFIG_REALTEK),y)
