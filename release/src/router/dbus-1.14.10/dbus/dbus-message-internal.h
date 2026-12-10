@@ -55,6 +55,42 @@ void _dbus_message_get_unix_fds      (DBusMessage *message,
                                       const int **fds,
                                       unsigned *n_fds);
 
+/*
+ * Return TRUE for the message types that are intended to be replies,
+ * and have a mandatory REPLY_SERIAL field.
+ *
+ * Return FALSE for the message types that are not intended to be replies:
+ * for historical reasons they may still have a REPLY_SERIAL,
+ * but that field should be ignored.
+ *
+ * @returns TRUE if the message could be a legitimate reply
+ */
+static inline dbus_bool_t
+_dbus_message_type_is_reply (int t)
+{
+  switch (t)
+    {
+    case DBUS_MESSAGE_TYPE_METHOD_RETURN:
+    case DBUS_MESSAGE_TYPE_ERROR:
+      return TRUE;
+
+    case DBUS_MESSAGE_TYPE_METHOD_CALL:
+    case DBUS_MESSAGE_TYPE_SIGNAL:
+    case DBUS_MESSAGE_TYPE_INVALID:
+    default:
+      return FALSE;
+    }
+}
+
+static inline dbus_bool_t
+_dbus_message_has_reply_type (DBusMessage *m)
+{
+  return _dbus_message_type_is_reply (dbus_message_get_type (m));
+}
+
+DBUS_PRIVATE_EXPORT
+dbus_uint32_t _dbus_message_get_reply_serial_if_reply (DBusMessage *message);
+
 unsigned int _dbus_message_get_n_unix_fds       (DBusMessage  *message);
 void        _dbus_message_lock                  (DBusMessage  *message);
 void        _dbus_message_unlock                (DBusMessage  *message);

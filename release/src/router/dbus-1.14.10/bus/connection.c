@@ -37,6 +37,7 @@
 #include <dbus/dbus-hash.h>
 #include <dbus/dbus-timeout.h>
 #include <dbus/dbus-connection-internal.h>
+#include <dbus/dbus-message-internal.h>
 #include <dbus/dbus-internals.h>
 
 /* Trim executed commands to this length; we want to keep logs readable */
@@ -2146,6 +2147,10 @@ check_pending_reply_data_free (void *data)
 /*
  * Check whether a reply is allowed, remove BusPendingReply
  * if so, return TRUE if so.
+ *
+ * Returns FALSE without setting error if the message is not an expected reply.
+ *
+ * Returns FALSE with the error set if processing fails, for example on OOM.
  */
 dbus_bool_t
 bus_connections_check_reply (BusConnections *connections,
@@ -2162,7 +2167,10 @@ bus_connections_check_reply (BusConnections *connections,
   _dbus_assert (sending_reply != NULL);
   _dbus_assert (receiving_reply != NULL);
 
-  reply_serial = dbus_message_get_reply_serial (reply);
+  reply_serial = _dbus_message_get_reply_serial_if_reply (reply);
+
+  if (reply_serial == 0)
+    return FALSE;
 
   link = bus_expire_list_get_first_link (connections->pending_replies);
   while (link != NULL)
@@ -2491,9 +2499,7 @@ bus_transaction_send (BusTransaction *transaction,
   DBusList *link;
 
   _dbus_verbose ("  trying to add %s interface=%s member=%s error=%s to transaction%s\n",
-                 dbus_message_get_type (message) == DBUS_MESSAGE_TYPE_ERROR ? "error" :
-                 dbus_message_get_reply_serial (message) != 0 ? "reply" :
-                 "message",
+                 dbus_message_type_to_string (dbus_message_get_type (message)),
                  dbus_message_get_interface (message) ?
                  dbus_message_get_interface (message) : "(unset)",
                  dbus_message_get_member (message) ?

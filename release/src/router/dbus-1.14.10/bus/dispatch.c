@@ -3592,6 +3592,13 @@ check_existent_service_auto_start (BusContext     *context,
       goto out;
     }
 
+  if (dbus_message_get_type (message) != DBUS_MESSAGE_TYPE_METHOD_RETURN)
+    {
+      _dbus_warn ("Expected method return, got %s",
+                  dbus_message_type_to_string (dbus_message_get_type (message)));
+      goto out;
+    }
+
   dbus_message_unref (message);
   message = NULL;
 
@@ -4285,6 +4292,13 @@ check_shell_service_success_auto_start (BusContext     *context,
   if (dbus_message_get_reply_serial (message) != serial)
     {
       _dbus_warn ("Wrong reply serial");
+      goto out;
+    }
+
+  if (dbus_message_get_type (message) != DBUS_MESSAGE_TYPE_METHOD_RETURN)
+    {
+      _dbus_warn ("Expected method return, got %s",
+                  dbus_message_type_to_string (dbus_message_get_type (message)));
       goto out;
     }
 

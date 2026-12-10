@@ -634,6 +634,7 @@ in_data = \
 	data/valid-config-files/send-destination-prefix-rules.conf.in \
 	data/valid-config-files/systemd-activation.conf.in \
 	data/valid-config-files/tmp-session.conf.in \
+	data/valid-config-files-system/no-activation.conf.in \
 	data/valid-config-files-system/tmp-session-like-system.conf.in \
 	data/invalid-service-files-system/org.freedesktop.DBus.TestSuiteNoExec.service.in \
 	data/invalid-service-files-system/org.freedesktop.DBus.TestSuiteNoService.service.in \

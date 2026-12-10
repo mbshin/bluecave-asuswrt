@@ -198,7 +198,7 @@ _dbus_pending_call_set_reply_unlocked (DBusPendingCall *pending,
                  pending->reply_serial);
   
   _dbus_assert (pending->reply == NULL);
-  _dbus_assert (pending->reply_serial == dbus_message_get_reply_serial (message));
+  _dbus_assert (pending->reply_serial == _dbus_message_get_reply_serial_if_reply (message));
   pending->reply = message;
 }
 

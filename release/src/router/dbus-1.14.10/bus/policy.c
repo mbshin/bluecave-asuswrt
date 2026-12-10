@@ -920,9 +920,15 @@ bus_client_policy_check_can_send (BusClientPolicy *policy,
             }
         }
 
-      /* If it's a reply, the requested_reply flag kicks in */
+      /* If it claims to be a reply, the requested_reply flag kicks in.
+       * Note that just because it has a REPLY_SERIAL, that doesn't
+       * necessarily mean it is a method return or an error.
+       * However, the other types (method calls and signals) are never
+       * counted as being requested replies. */
       if (dbus_message_get_reply_serial (message) != 0)
         {
+          _dbus_assert ((!requested_reply) || _dbus_message_has_reply_type (message));
+
           /* for allow, requested_reply=true means the rule applies
            * only when reply was requested. requested_reply=false means
            * always allow.
@@ -1196,9 +1202,13 @@ bus_client_policy_check_can_receive (BusClientPolicy *policy,
           continue;
         }
 
-      /* If it's a reply, the requested_reply flag kicks in */
+      /* If it claims to be a reply, the requested_reply flag kicks in.
+       * Similar to above, non-reply message types never count as being
+       * requested replies. */
       if (dbus_message_get_reply_serial (message) != 0)
         {
+          _dbus_assert ((!requested_reply) || _dbus_message_has_reply_type (message));
+
           /* for allow, requested_reply=true means the rule applies
            * only when reply was requested. requested_reply=false means
            * always allow.

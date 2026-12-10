@@ -1187,7 +1187,28 @@ dbus_message_set_reply_serial (DBusMessage   *message,
 }
 
 /**
+ * If the message is of a type that can legitimately be a reply,
+ * return the reply serial.
+ *
+ * Otherwise return 0.
+ *
+ * @param message the message
+ * @returns the reply serial or 0
+ */
+dbus_uint32_t
+_dbus_message_get_reply_serial_if_reply (DBusMessage *message)
+{
+  if (_dbus_message_has_reply_type (message))
+    return dbus_message_get_reply_serial (message);
+  else
+    return 0;
+}
+
+/**
  * Returns the serial that the message is a reply to or 0 if none.
+ *
+ * Note that this does not check that the message is actually a reply. It is
+ * recommended to also check the message’s type before using the reply serial.
  *
  * @param message the message
  * @returns the reply serial

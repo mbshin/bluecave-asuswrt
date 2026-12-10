@@ -7544,7 +7544,8 @@ readline-6.2-install: readline-6.2
 		ln -sf libreadline.so.6.2 libreadline.so
 
 # dbus 1.14.10 (release tarball with its generated autotools files, plus the
-# CVE-2026-128987 and CVE-2026-120749 fixes from 1.16.4), bluecave-ng.
+# CVE-2026-128987 and CVE-2026-120749 fixes from 1.16.4 and the CVE-2026-143951/
+# CVE-2026-143952 fixes from 1.16.6), bluecave-ng.
 # git checkouts give every file the same mtime: keep make from rerunning automake.
 # 1.14 drops --disable-nls, --disable-abstract-sockets and --with-xml (expat only);
 # its new optional features are disabled so nothing from the build host is picked up.

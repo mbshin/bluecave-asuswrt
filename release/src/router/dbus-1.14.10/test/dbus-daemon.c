@@ -2092,6 +2092,187 @@ test_fd_limit (Fixture *f,
 #define ECHO_SERVICE_PATH "/org/freedesktop/TestSuite"
 #define ECHO_SERVICE_INTERFACE "org.freedesktop.TestSuite"
 
+static DBusPendingCall *
+system_replies_send_method_call (Fixture *f,
+                                 const char *member,
+                                 dbus_uint32_t *serial_out)
+{
+  DBusMessage *outgoing;
+  DBusPendingCall *pc;
+
+  outgoing = dbus_message_new_method_call ("com.example.ServiceAllowsCalls",
+                                           "/com/example/Hello",
+                                           "com.example.Hello",
+                                           member);
+  g_assert_nonnull (outgoing);
+
+  if (!dbus_connection_send_with_reply (f->left_conn,
+                                        outgoing,
+                                        &pc,
+                                        DBUS_TIMEOUT_INFINITE) ||
+      pc == NULL)
+    g_error ("OOM");
+
+  if (serial_out != NULL)
+    *serial_out = dbus_message_get_serial (outgoing);
+
+  dbus_clear_message (&outgoing);
+  return pc;
+}
+
+/*
+ * Assert that the system bus(-like) configuration does not allow
+ * faking replies to method calls by using a different message type.
+ */
+static void
+test_system_replies (Fixture *f,
+                     gconstpointer context G_GNUC_UNUSED)
+{
+  GQueue replies[2] = { G_QUEUE_INIT, G_QUEUE_INIT };
+  DBusMessage *incoming;
+  DBusMessage *reply;
+  DBusMessage *forgery;
+  DBusPendingCall *pcs[2];
+  const char *str;
+  dbus_bool_t ok;
+  dbus_uint32_t serials[2];
+  int ret;
+
+  if (f->skip)
+    return;
+
+  add_hold_filter (f);
+
+  ret = dbus_bus_request_name (f->right_conn,
+                               "com.example.ServiceAllowsCalls",
+                               0,
+                               &f->e);
+  test_assert_no_error (&f->e);
+  g_assert_cmpint (ret, ==, DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER);
+
+  pcs[0] = system_replies_send_method_call (f, "GetFirst", &serials[0]);
+  g_test_message ("first pending call is %p, waiting for serial %u",
+                  pcs[0], serials[0]);
+  g_assert_false (dbus_pending_call_get_completed (pcs[0]));
+
+  pcs[1] = system_replies_send_method_call (f, "GetSecond", &serials[1]);
+  g_test_message ("second pending call is %p, waiting for serial %u",
+                  pcs[1], serials[1]);
+  g_assert_false (dbus_pending_call_get_completed (pcs[1]));
+
+  if (!dbus_pending_call_set_notify (pcs[0], pc_enqueue, &replies[0], NULL) ||
+      !dbus_pending_call_set_notify (pcs[1], pc_enqueue, &replies[1], NULL))
+    g_error ("OOM");
+
+  g_test_message ("Waiting for method calls to be sent...");
+
+  while (g_queue_get_length (&f->held_messages) < 2)
+    {
+      test_progress ('.');
+      test_main_context_iterate (f->ctx, TRUE);
+    }
+
+  g_assert_cmpuint (g_queue_get_length (&f->held_messages), ==, 2);
+
+  /* Reply to first method call with a success reply,
+   * but first try to forge a reply that is a unicast signal */
+  incoming = g_queue_pop_head (&f->held_messages);
+  g_assert_cmpstr (dbus_message_get_member (incoming), ==, "GetFirst");
+
+  g_test_message ("Trying to send forged reply as signal");
+  forgery = dbus_message_new_signal ("/", "com.example.Evil", "ForgedReply");
+  g_assert_nonnull (forgery);
+  dbus_message_set_destination (forgery,
+                                dbus_bus_get_unique_name (f->left_conn));
+  dbus_message_set_reply_serial (forgery, serials[0]);
+  str = "forgery!";
+
+  /* In a real attack, this would be sent by a different connection
+   * (the attacker), but for testing purposes we can just make
+   * f->right_conn send it. */
+  if (!dbus_message_append_args (forgery,
+                                 DBUS_TYPE_STRING, &str,
+                                 DBUS_TYPE_INVALID) ||
+      !dbus_connection_send (f->right_conn, forgery, NULL))
+    g_error ("OOM");
+
+  dbus_clear_message (&forgery);
+
+  /* Now send the legitimate reply */
+  g_test_message ("Replying to first method call with success");
+  str = "first reply";
+  reply = dbus_message_new_method_return (incoming);
+
+  if (reply == NULL ||
+      !dbus_message_append_args (reply,
+                                 DBUS_TYPE_STRING, &str,
+                                 DBUS_TYPE_INVALID) ||
+      !dbus_connection_send (f->right_conn, reply, NULL))
+    g_error ("OOM");
+
+  dbus_clear_message (&reply);
+  dbus_clear_message (&incoming);
+
+  incoming = g_queue_pop_head (&f->held_messages);
+  g_assert_cmpstr (dbus_message_get_member (incoming), ==, "GetSecond");
+  g_test_message ("Replying to second method call with error");
+  reply = dbus_message_new_error (incoming,
+                                  "com.example.SecondError",
+                                  "second error");
+
+  if (reply == NULL ||
+      !dbus_connection_send (f->right_conn, reply, NULL))
+    g_error ("OOM");
+
+  dbus_clear_message (&reply);
+  dbus_clear_message (&incoming);
+
+  g_test_message ("Waiting for both pending calls to report ready...");
+
+  while (g_queue_get_length (&replies[0]) < 1 ||
+         g_queue_get_length (&replies[1]) < 1)
+    {
+      test_progress ('.');
+      test_main_context_iterate (f->ctx, TRUE);
+    }
+
+  g_test_message ("First pending call should have received success");
+  reply = g_queue_pop_head (&replies[0]);
+  g_assert_cmpint (dbus_message_get_type (reply), ==,
+                   DBUS_MESSAGE_TYPE_METHOD_RETURN);
+  str = NULL;
+  ok = dbus_message_get_args (reply, &f->e,
+                              DBUS_TYPE_STRING, &str,
+                              DBUS_TYPE_INVALID);
+  test_assert_no_error (&f->e);
+  g_assert_true (ok);
+  g_assert_cmpstr (str, ==, "first reply");
+  dbus_clear_message (&reply);
+
+  g_test_message ("Second pending call should have received error");
+  reply = g_queue_pop_head (&replies[1]);
+  str = NULL;
+  g_assert_cmpint (dbus_message_get_type (reply), ==,
+                   DBUS_MESSAGE_TYPE_ERROR);
+  g_assert_cmpstr (dbus_message_get_error_name (reply), ==,
+                   "com.example.SecondError");
+  ok = dbus_message_get_args (reply, &f->e,
+                              DBUS_TYPE_STRING, &str,
+                              DBUS_TYPE_INVALID);
+  test_assert_no_error (&f->e);
+  g_assert_true (ok);
+  g_assert_cmpstr (str, ==, "second error");
+  dbus_clear_message (&reply);
+
+  dbus_clear_pending_call (&pcs[0]);
+  dbus_clear_pending_call (&pcs[1]);
+
+  g_test_message ("There should be no extraneous messages");
+  g_assert_cmpint (g_queue_get_length (&f->held_messages), ==, 0);
+  g_assert_cmpint (g_queue_get_length (&replies[0]), ==, 0);
+  g_assert_cmpint (g_queue_get_length (&replies[1]), ==, 0);
+}
+
 #ifdef ENABLE_TRADITIONAL_ACTIVATION
 /*
  * Helper for test_activation_forking: whenever the forking service is
@@ -2706,6 +2887,11 @@ static Config as_another_user_config = {
     TEST_USER_ROOT_DROP_TO_MESSAGEBUS, SPECIFY_ADDRESS
 };
 
+static Config system_no_activation_config = {
+    NULL, 1, "valid-config-files-system/no-activation.conf",
+    TEST_USER_ME, SPECIFY_ADDRESS
+};
+
 #ifdef ENABLE_TRADITIONAL_ACTIVATION
 static Config tmp_session_config = {
     NULL, 1, "valid-config-files/tmp-session.conf",
@@ -2869,6 +3055,8 @@ main (int argc,
    * and that blocks on a round-trip to the dbus-daemon */
   g_test_add ("/unix-runtime-is-default", Fixture, &listen_unix_runtime_config,
       setup, test_echo, teardown);
+  g_test_add ("/system-policy/reply-matching", Fixture, &system_no_activation_config,
+              setup, test_system_replies, teardown);
 
   g_test_add ("/fd-limit/session", Fixture, NULL,
               setup, test_fd_limit, teardown);
