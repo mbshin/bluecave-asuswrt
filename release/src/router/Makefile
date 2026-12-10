@@ -5752,7 +5752,7 @@ curl/Makefile: curl/configure
 		--disable-ldap --disable-ldaps --disable-rtsp \
 		--enable-proxy --disable-dict --disable-telnet \
 		--disable-tftp --disable-pop3 --disable-imap \
-		--disable-smtp --disable-gopher --enable-ntlm \
+		--disable-smtp --disable-gopher \
 		--disable-manual --disable-libcurl-option $(if $(RTCONFIG_IPV6),--enable-ipv6,--disable-ipv6) \
 		--disable-threaded-resolver \
 		--disable-doh --disable-netrc --disable-dnsshuffle \
