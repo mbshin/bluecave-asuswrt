@@ -638,6 +638,11 @@ ext4_xattr_set_entry(struct ext4_xattr_info *i, struct ext4_xattr_search *s)
 			return -ENOSPC;
 	}
 
+	if (!s->not_found && !s->here->e_value_block &&
+	    s->here->e_value_size &&
+	    le16_to_cpu(s->here->e_value_offs) < min_offs)
+		return -EIO;	/* corrupted xattr: value below min_offs */
+
 	if (i->value && s->not_found) {
 		/* Insert the new name. */
 		size_t size = EXT4_XATTR_LEN(name_len);
