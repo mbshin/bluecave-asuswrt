@@ -42,7 +42,7 @@
 #define DROPBEAR_SERVER_TCP_FAST_OPEN 0
 #define DROPBEAR_CLIENT_TCP_FAST_OPEN 0
 
-/* bluecave-ng: algorithm policy. dropbear 2026.94 already defaults to these,
+/* bluecave-ng: algorithm policy. dropbear 2026.95 already defaults to these,
  * pinned here so that a future dropbear update cannot silently bring legacy
  * algorithms back. Server offers (kex): mlkem768x25519-sha256,
  * sntrup761x25519-sha512, curve25519-sha256, ecdh-sha2-nistp256/384/521,
