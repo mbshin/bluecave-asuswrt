@@ -30,6 +30,7 @@
 # include "id3tag.h"
 # include "latin1.h"
 # include "ucs4.h"
+# include "util.h"
 
 /*
  * NAME:	latin1->length()
@@ -87,7 +88,7 @@ id3_ucs4_t *id3_latin1_ucs4duplicate(id3_latin1_t const *latin1)
 {
   id3_ucs4_t *ucs4;
 
-  ucs4 = malloc((id3_latin1_length(latin1) + 1) * sizeof(*ucs4));
+  ucs4 = id3_util_stralloc((id3_latin1_length(latin1)), sizeof(*ucs4));
   if (ucs4)
     id3_latin1_decode(latin1, ucs4);
 
@@ -197,7 +198,7 @@ id3_ucs4_t *id3_latin1_deserialize(id3_byte_t const **ptr, id3_length_t length)
 
   end = *ptr + length;
 
-  latin1 = malloc((length + 1) * sizeof(*latin1));
+  latin1 = id3_util_stralloc((length), sizeof(*latin1));
   if (latin1 == 0)
     return 0;
 
@@ -207,7 +208,7 @@ id3_ucs4_t *id3_latin1_deserialize(id3_byte_t const **ptr, id3_length_t length)
 
   *latin1ptr = 0;
 
-  ucs4 = malloc((id3_latin1_length(latin1) + 1) * sizeof(*ucs4));
+  ucs4 = id3_util_stralloc((id3_latin1_length(latin1)), sizeof(*ucs4));
   if (ucs4)
     id3_latin1_decode(latin1, ucs4);
 

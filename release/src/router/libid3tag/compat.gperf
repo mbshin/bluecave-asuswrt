@@ -139,7 +139,7 @@ int translate_TCON(struct id3_frame *frame, char const *oldid,
 {
   id3_byte_t const *end;
   enum id3_field_textencoding encoding;
-  id3_ucs4_t *string = 0, *ptr, *endptr;
+  id3_ucs4_t *string = 0, *ptr, *endptr, *strend;
   int result = 0;
 
   /* translate old TCON syntax into multiple strings */
@@ -158,15 +158,17 @@ int translate_TCON(struct id3_frame *frame, char const *oldid,
     goto fail;
 
   ptr = string;
+  strend = string + id3_ucs4_length(string);
+
   while (*ptr == '(') {
     if (*++ptr == '(')
       break;
 
     endptr = ptr;
-    while (*endptr && *endptr != ')')
+    while (endptr < strend && *endptr != ')')
       ++endptr;
 
-    if (*endptr)
+    if (endptr < strend)
       *endptr++ = 0;
 
     if (id3_field_addstring(&frame->fields[1], ptr) == -1)

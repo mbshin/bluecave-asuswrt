@@ -30,6 +30,7 @@
 # include "id3tag.h"
 # include "utf8.h"
 # include "ucs4.h"
+# include "util.h"
 
 /*
  * NAME:	utf8->length()
@@ -120,7 +121,7 @@ id3_ucs4_t *id3_utf8_ucs4duplicate(id3_utf8_t const *utf8)
 {
   id3_ucs4_t *ucs4;
 
-  ucs4 = malloc((id3_utf8_length(utf8) + 1) * sizeof(*ucs4));
+  ucs4 = id3_util_stralloc(id3_utf8_length(utf8), sizeof(*ucs4));
   if (ucs4)
     id3_utf8_decode(utf8, ucs4);
 
@@ -355,7 +356,7 @@ id3_ucs4_t *id3_utf8_deserialize(id3_byte_t const **ptr, id3_length_t length)
 
   *utf8ptr = 0;
 
-  ucs4 = malloc((id3_utf8_length(utf8) + 1) * sizeof(*ucs4));
+  ucs4 = id3_util_stralloc(id3_utf8_length(utf8), sizeof(*ucs4));
   if (ucs4)
     id3_utf8_decode(utf8, ucs4);
 

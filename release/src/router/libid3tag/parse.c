@@ -37,6 +37,7 @@
 # include "latin1.h"
 # include "utf16.h"
 # include "utf8.h"
+# include "util.h"
 
 signed long id3_parse_int(id3_byte_t const **ptr, unsigned int bytes)
 {
@@ -125,7 +126,7 @@ id3_latin1_t *id3_parse_latin1(id3_byte_t const **ptr, id3_length_t length,
     terminated = 1;
   }
 
-  latin1 = malloc(length + 1);
+  latin1 = id3_util_stralloc(length, sizeof(*latin1));
   if (latin1) {
     memcpy(latin1, *ptr, length);
     latin1[length] = 0;

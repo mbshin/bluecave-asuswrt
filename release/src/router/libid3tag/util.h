@@ -22,7 +22,11 @@
 # ifndef LIBID3TAG_UTIL_H
 # define LIBID3TAG_UTIL_H
 
+# include <stddef.h>
+
 # include "id3tag.h"
+
+void *id3_util_stralloc(id3_length_t, size_t);
 
 id3_length_t id3_util_unsynchronise(id3_byte_t *, id3_length_t);
 id3_length_t id3_util_deunsynchronise(id3_byte_t *, id3_length_t);
